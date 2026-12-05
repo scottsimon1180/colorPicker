@@ -1,0 +1,1243 @@
+:root {
+    color-scheme: light dark;
+
+    /* Light Mode Palette */
+    --app-bg: #ffffff;
+    --primary: #007AFF;
+    --primary-active: #0056b3;
+    --gold: #ffc400;                    /* Paste Photo */
+    --gold-active: #e0a800;
+    --gold-ink: #3b2a00;                /* text on --gold */
+    --card: #ffffff;
+    --text: #1c1c1e;
+    --box-default: #f2f2f7;
+    --box-active: #fcfcfd;
+    --content-default: #85858b;
+    --content-active: #e5e5e7;
+    --placeholder: #8e8e93;
+    --border-subtle: rgba(0,0,0,0.08);
+    --shadow-subtle: rgba(0,0,0,0.06);
+    --sheet-bg: #f2f2f7;                /* settings sheet */
+    --group-bg: #ffffff;                /* a settings group on the sheet */
+    --secondary-text: #6d6d72;          /* settings section titles and notes */
+    --app-bg-dimmed: #999999;           /* --app-bg under the settings backdrop */
+    --separator: rgba(60,60,67,0.18);   /* hairlines between settings rows */
+    --row-pressed: #e5e5ea;             /* a settings row while pressed */
+}
+
+/* Theme (Settings > Appearance). <html data-theme="light|dark"> forces a palette;
+   no attribute follows the device. The two dark blocks below must stay the same. */
+:root[data-theme="light"] { color-scheme: light; }
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --app-bg: #000000;
+        --card: #1c1c1e;
+        --text: #f2f2f7;
+        --box-default: #1c1c1e;
+        --box-active: #2c2c2e;
+        --content-default: #8e8e93;
+        --content-active: #d1d1d6;
+        --gold: #ffcc1a;
+        --gold-active: #d9a600;
+        --gold-ink: #2b1f00;
+        --border-subtle: rgba(255,255,255,0.1);
+        --shadow-subtle: rgba(0,0,0,0.4);
+        --sheet-bg: #1c1c1e;
+        --group-bg: #2c2c2e;
+        --secondary-text: #8e8e93;
+        --app-bg-dimmed: #000000;
+        --separator: rgba(84,84,88,0.65);
+        --row-pressed: #3a3a3c;
+    }
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --app-bg: #000000;
+    --card: #1c1c1e;
+    --text: #f2f2f7;
+    --box-default: #1c1c1e;
+    --box-active: #2c2c2e;
+    --content-default: #8e8e93;
+    --content-active: #d1d1d6;
+    --gold: #ffcc1a;
+    --gold-active: #d9a600;
+    --gold-ink: #2b1f00;
+    --border-subtle: rgba(255,255,255,0.1);
+    --shadow-subtle: rgba(0,0,0,0.4);
+    --sheet-bg: #1c1c1e;
+    --group-bg: #2c2c2e;
+    --secondary-text: #8e8e93;
+    --app-bg-dimmed: #000000;
+    --separator: rgba(84,84,88,0.65);
+    --row-pressed: #3a3a3c;
+}
+
+html {
+    height: 100%;
+    background-color: var(--app-bg);
+    overscroll-behavior: none;          /* no rubber-band bounce of the whole app */
+    -webkit-text-size-adjust: 100%;     /* no font inflation in landscape */
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background-color: var(--app-bg);
+    color: var(--text);
+    margin: 0;
+    padding:
+        calc(env(safe-area-inset-top, 40px) + 10px)
+        max(20px, env(safe-area-inset-right, 0px))
+        max(20px, env(safe-area-inset-bottom, 0px))
+        max(20px, env(safe-area-inset-left, 0px));
+    box-sizing: border-box;
+    height: 100vh;                      /* fallback for iOS < 15.4 */
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;         /* no double-tap zoom */
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* Status band. From iOS 26, WebKit hit-tests a point 4px below the centre of
+   the top edge and fills the status bar with the background-color of the
+   fixed/sticky element there, if it is over 10px tall and wide, at least 90%
+   of the viewport wide, not nearly transparent, and has no backdrop-filter.
+   With no such element iOS lays a soft blur over the top that feathers well
+   past the bar (stronger in iOS 27). The body is not a fallback. This band is
+   that element: it paints --app-bg over the top safe-area inset only (the same
+   colour already there), and its transparent 11px bottom border keeps the box
+   over 10px tall where the inset is 0 (landscape, a Safari tab). Never hide it,
+   shrink it, or give it a gradient or backdrop-filter: the blur comes back.
+   This app: bar style black-translucent; the colour is --app-bg (dimmed under the
+   settings sheet, below); z-index 200 keeps it above every fixed layer (crosshair
+   100, settings 150). iOS reads it only when a fixed element appears or goes, so
+   every change to its colour goes through js/ui/system-bars.js. */
+.status-band,
+.bottom-band {
+    position: fixed;
+    left: 0;
+    right: 0;
+    z-index: 200;
+    box-sizing: content-box;
+    margin: 0;
+    padding: 0;
+    background-clip: padding-box;
+    pointer-events: none;
+}
+
+.status-band {
+    top: 0;
+    height: env(safe-area-inset-top, 0px);
+    border-bottom: 11px solid transparent;
+    background-color: var(--app-bg);
+}
+
+/* Safari samples the bottom edge the same way, for the area round its toolbar. An open sheet's
+   full-screen layer gives no colour there and would leave its own behind, so this twin holds the
+   colour the foot of the screen shows: --app-bg, or --sheet-bg while the sheet covers it
+   (.is-sheet, removed once the sheet has slid away; js/ui/system-bars.js). It never paints: it is
+   0px tall plus its transparent border, so it can't cover the sheet sliding in. */
+.bottom-band {
+    bottom: 0;
+    height: 0;
+    border-top: 11px solid transparent;
+    background-color: var(--app-bg);
+}
+
+.bottom-band.is-sheet { background-color: var(--sheet-bg); }
+
+/* The settings backdrop sits under the band, so the band dims itself to match. --app-bg-dimmed is
+   --app-bg under the full backdrop, and the band mixes the two by --sheet-dim: 0% closed, 100%
+   open. While the sheet is dragged down, js/settings/settings-sheet.js sets --sheet-dim on the band
+   to the backdrop's opacity (as a percentage), so the band lightens with it.
+   The fade runs on registered custom properties, not on background-color: a transitioned
+   color-mix() fades in Oklab while the backdrop fades in sRGB, and mid-fade the bar would run
+   darker than the page. */
+@property --sheet-dim     { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+@property --bar-bg        { syntax: '<color>'; inherits: false; initial-value: transparent; }
+@property --bar-bg-dimmed { syntax: '<color>'; inherits: false; initial-value: transparent; }
+
+.settings-open .status-band { background-color: var(--app-bg-dimmed); --sheet-dim: 100%; }
+
+@supports (background-color: color-mix(in srgb, red 50%, blue)) {
+    .status-band,
+    .settings-open .status-band {
+        --bar-bg: var(--app-bg);
+        --bar-bg-dimmed: var(--app-bg-dimmed);
+        background-color: color-mix(in srgb, var(--bar-bg-dimmed) var(--sheet-dim), var(--bar-bg));
+        transition: --sheet-dim 0.4s ease;  /* the backdrop's own fade */
+    }
+}
+
+/* Theme switch (js/ui/system-bars.js, switchTheme): one class fades every color at once, in sRGB,
+   and iOS reads the bars on each frame of it. The band fades the two colors it mixes, not the mix.
+   The Appearance picker keeps its own press and checkmark motion. Never use a View Transition for
+   this: while one runs, iOS sees only its full-screen layer and keeps the old bar colors. */
+html.theme-fade *,
+html.theme-fade *::before,
+html.theme-fade *::after {
+    transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease, fill 0.25s ease,
+        stroke 0.25s ease, box-shadow 0.25s ease, outline-color 0.25s ease !important;
+}
+
+html.theme-fade .status-band { transition: --bar-bg 0.25s ease, --bar-bg-dimmed 0.25s ease !important; }
+
+html.theme-fade .preview-thumb {
+    transition: transform 0.15s ease-out, background-color 0.25s ease, box-shadow 0.25s ease, outline-color 0.25s ease !important;
+}
+
+html.theme-fade .preview-check::after {
+    transition: transform 0.2s ease-out, background-color 0.25s ease, border-color 0.25s ease !important;
+}
+
+button { font: inherit; }
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.toolbar {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+#settings-btn { justify-self: start; }
+
+/* Layout (Settings > Interface Layout). js/settings/settings-store.js (and the <head> script)
+   set --order-toolbar, --order-photo and --order-values on <html>: 0-2, top to bottom. Select
+   Photo always comes last. The miniature apps in the settings sheet use the same variables. */
+.toolbar { order: var(--order-toolbar, 0); }
+.canvas-container { order: var(--order-photo, 1); }
+#result-card { order: var(--order-values, 2); }
+.upload-btn-wrapper { order: 3; }
+
+/* Segmented Control for Selection Modes */
+.mode-group {
+    display: flex;
+    align-items: center;
+    background-color: var(--box-default);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 2px;
+    gap: 2px;
+    justify-self: center;
+}
+
+.mode-btn {
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    padding: 6px 10px;
+    border-radius: 6px;
+    color: var(--placeholder);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.2s, color 0.2s, box-shadow 0.2s, opacity 0.2s;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.mode-btn svg { width: 20px; height: 20px; fill: currentColor; }
+
+.mode-btn.active {
+    background-color: var(--card);
+    color: var(--primary);
+    box-shadow: 0 1px 4px var(--shadow-subtle);
+}
+
+.mode-btn:active:not(.active) { opacity: 0.7; }
+
+/* Standalone action buttons (Settings, Grid, Lock) */
+.view-group {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    justify-self: end;
+}
+
+.action-btn {
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    padding: 8px;
+    margin: -8px; /* Expanded invisible touch target */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--placeholder);
+    transition: transform 0.2s, color 0.2s;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.action-btn:active { transform: scale(0.85); }
+.action-btn svg { width: 24px; height: 24px; fill: currentColor; }
+
+/* Specific Interaction States */
+#mode-toggle { color: var(--text); }
+#mode-toggle .icon-unlock { display: none; }
+#mode-toggle.unlocked .icon-lock { display: none; }
+#mode-toggle.unlocked .icon-unlock { display: block; }
+
+.canvas-container {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    background-color: var(--box-default);
+    border-radius: 16px;
+    position: relative;
+    touch-action: none;
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+    box-sizing: border-box;
+}
+
+.placeholder-content {
+    position: absolute;
+    inset: 0;
+    background-color: var(--box-default);
+    color: var(--content-default);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    z-index: 10;
+    transition: background-color 0.1s ease-out, color 0.1s ease-out;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.placeholder-content.pressed {
+    background-color: var(--box-active);
+    color: var(--content-active);
+}
+
+.placeholder-content svg {
+    width: 46px; height: 46px;
+    fill: currentColor;
+    transition: transform 0.1s ease-out;
+    pointer-events: none;
+}
+
+.placeholder-content.pressed svg { transform: scale(0.96); }
+.placeholder-text { font-weight: 500; font-size: 1.05rem; pointer-events: none; }
+
+/* Rendering layers: both canvases fill the container and are drawn at device resolution. */
+#imageCanvas, #selectionCanvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+}
+
+#imageCanvas {
+    z-index: 1;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+#imageCanvas.loaded { opacity: 1; }
+#selectionCanvas { z-index: 2; }
+
+#zoom-out-btn {
+    position: absolute;
+    bottom: 15px; left: 15px;
+    z-index: 50;
+    background: transparent;
+    border: none;
+    padding: 10px;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s;
+    color: var(--text);
+    border-radius: 50%;
+    -webkit-tap-highlight-color: transparent;
+}
+
+#zoom-out-btn.visible { opacity: 1; pointer-events: auto; }
+#zoom-out-btn:active { transform: scale(0.85); }
+#zoom-out-btn svg { width: 26px; height: 26px; fill: currentColor; filter: drop-shadow(0px 1px 3px rgba(0,0,0,0.3)); }
+
+#result-card {
+    background-color: var(--card);
+    width: 100%;
+    padding: 15px 20px;
+    border-radius: 16px;
+    height: 90px;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    color: var(--placeholder);
+    transition: color 0.2s, box-shadow 0.2s, transform 0.1s;
+    cursor: pointer;
+    border: 1px solid var(--border-subtle);
+    -webkit-tap-highlight-color: transparent;
+}
+
+#result-card.active { color: var(--text); box-shadow: 0 4px 15px var(--shadow-subtle); }
+#result-card.active:active { transform: scale(0.98); }
+
+.color-info { display: flex; flex-direction: column; gap: 4px; }
+.color-row { display: flex; align-items: baseline; gap: 8px; }
+.color-label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; opacity: 0.6; width: 30px; }
+.color-value { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace; font-size: 1.05rem; font-weight: 700; }
+
+#color-swatch {
+    position: relative;
+    overflow: hidden;
+    flex-shrink: 0;
+    width: 50px; height: 50px;
+    border-radius: 50%;
+    border: 2px solid var(--border-subtle);
+    background-color: transparent;
+    transition: background-color 0.1s;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+}
+
+/* Invisible native color input covering the swatch: tapping the swatch opens the system picker. */
+#color-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: none;
+    opacity: 0;
+    cursor: pointer;
+}
+
+/* Paste Photo and Select Photo share the row. A message (js/ui/photo-picker.js sets
+   data-message="paste|select" on the row) needs the whole width, so the button showing it
+   widens and the other folds away, then both settle back. */
+.upload-btn-wrapper { position: relative; width: 100%; flex-shrink: 0; display: flex; }
+
+.btn {
+    flex: 1 1 0; min-width: 0;
+    border: none; color: white; background-color: var(--primary);
+    padding: 16px 12px; border-radius: 14px; font-size: 17px; font-weight: 600;
+    text-align: center; cursor: pointer;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    transition:
+        background-color 0.2s,
+        flex-grow 0.4s cubic-bezier(0.32, 0.72, 0, 1),
+        padding 0.4s cubic-bezier(0.32, 0.72, 0, 1),
+        margin 0.4s cubic-bezier(0.32, 0.72, 0, 1),
+        opacity 0.2s;
+    -webkit-tap-highlight-color: transparent;
+}
+.btn:active { background-color: var(--primary-active); }
+
+.btn-paste { margin-right: 10px; color: var(--gold-ink); background-color: var(--gold); }
+.btn-paste:active { background-color: var(--gold-active); }
+
+.upload-btn-wrapper[data-message="paste"] .btn:not(.btn-paste),
+.upload-btn-wrapper[data-message="select"] .btn-paste {
+    flex-grow: 0;
+    padding-left: 0;
+    padding-right: 0;
+    margin-right: 0;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+        flex-grow 0.4s cubic-bezier(0.32, 0.72, 0, 1),
+        padding 0.4s cubic-bezier(0.32, 0.72, 0, 1),
+        margin 0.4s cubic-bezier(0.32, 0.72, 0, 1),
+        opacity 0.15s, visibility 0s linear 0.4s;
+}
+
+.upload-btn-wrapper[data-message="paste"] .btn-paste { margin-right: 0; }
+
+/* The message is revealed as its button widens, not cut short with an ellipsis. */
+.upload-btn-wrapper[data-message] .btn { text-overflow: clip; }
+
+/* Crosshair: a fixed overlay positioned by js/selection/reticle.js (centred via translate(-50%, -50%)). */
+#crosshair {
+    --circle-size: 45px;
+    --circle-stroke: 6px;
+    --cross-size: 7px;
+    --cross-stroke: 1px;
+    --cross-color: #ffffff;
+
+    display: none; position: fixed; top: 0; left: 0;
+    width: var(--circle-size); height: var(--circle-size);
+    pointer-events: none; z-index: 100;
+    will-change: transform;
+}
+
+#crosshair.visible { display: block; }
+#crosshair.invert-dark { --cross-color: #1c1c1e; }
+
+.crosshair-ring {
+    position: absolute; inset: 0; border-radius: 50%;
+    background: conic-gradient(#ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000);
+    -webkit-mask: radial-gradient(circle closest-side, transparent calc(100% - var(--circle-stroke) - 0.5px), black calc(100% - var(--circle-stroke) + 0.5px));
+    mask: radial-gradient(circle closest-side, transparent calc(100% - var(--circle-stroke) - 0.5px), black calc(100% - var(--circle-stroke) + 0.5px));
+    filter: drop-shadow(0 2px 4px rgba(0,0,0,0.4));
+}
+
+#crosshair::before, #crosshair::after {
+    content: ''; position: absolute; top: 50%; left: 50%;
+    background-color: var(--cross-color); transform: translate(-50%, -50%);
+    transition: background-color 0.15s ease-out; box-shadow: 0 0 2px rgba(0,0,0,0.3);
+}
+#crosshair::before { width: var(--cross-size); height: var(--cross-stroke); }
+#crosshair::after { width: var(--cross-stroke); height: var(--cross-size); }
+
+/* ===================== Settings sheet =====================
+   A bottom sheet over a dimmed app, opened by #settings-btn (js/settings/settings-sheet.js).
+   Each setting is a .settings-section: title, .settings-group card, optional note.
+   The sheet hugs its content and scrolls once it reaches the top. */
+
+.settings-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 150;                       /* over the crosshair (100), under .status-band (200) */
+    visibility: hidden;
+    transition: visibility 0s linear 0.5s;  /* stays visible while the sheet slides away */
+}
+
+.settings-layer.open { visibility: visible; transition-delay: 0s; }
+
+.settings-backdrop {
+    position: absolute;
+    inset: 0;
+    background-color: rgba(0,0,0,0.4);
+    opacity: 0;
+    transition: opacity 0.4s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.settings-layer.open .settings-backdrop { opacity: 1; }
+
+.settings-sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: 0 auto;
+    max-width: 560px;
+    max-height: calc(100% - env(safe-area-inset-top, 0px) - 12px);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--sheet-bg);
+    color: var(--text);
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -4px 24px var(--shadow-subtle);
+    outline: none;
+    transform: translateY(100%);
+    transition: transform 0.5s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.settings-layer.open .settings-sheet { transform: none; }
+
+/* More sheet below its bottom edge, so tugging it upward shows sheet rather than the app.
+   It overlaps the bottom 1px so no seam shows at fractional offsets. */
+.settings-sheet::after {
+    content: '';
+    position: absolute;
+    top: calc(100% - 1px);
+    left: 0;
+    right: 0;
+    height: 100vh;
+    background-color: inherit;
+}
+
+/* While the sheet follows a finger, js/settings/settings-sheet.js sets its transform directly. */
+.settings-layer.dragging .settings-sheet,
+.settings-layer.dragging .settings-backdrop { transition: none; }
+
+/* Grabber + title bar: drag it down to dismiss. */
+.settings-header {
+    position: relative;
+    flex-shrink: 0;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    min-height: 44px;
+    padding: 14px 20px 4px;
+    touch-action: none;
+    transition: box-shadow 0.2s;
+}
+
+/* Hairline under the title bar once the content scrolls beneath it, as on iOS. */
+.settings-sheet.scrolled .settings-header { box-shadow: 0 0.5px 0 var(--border-subtle); }
+
+.sheet-grabber {
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    width: 36px;
+    height: 5px;
+    margin-left: -18px;
+    border-radius: 3px;
+    background-color: var(--placeholder);
+    opacity: 0.45;
+}
+
+/* Both page titles share the middle column and cross-fade on push / back. */
+.settings-titles { grid-column: 2; display: grid; text-align: center; }
+
+.settings-title {
+    grid-area: 1 / 1;
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: opacity 0.3s, transform 0.45s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.settings-title[data-page="layout"] { opacity: 0; transform: translateX(40%); }
+.settings-sheet.on-layout .settings-title[data-page="main"] { opacity: 0; transform: translateX(-40%); }
+.settings-sheet.on-layout .settings-title[data-page="layout"] { opacity: 1; transform: none; }
+
+/* "< Settings", shown on the inner page. */
+.settings-back {
+    grid-column: 1;
+    justify-self: start;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    background: transparent;
+    border: none;
+    padding: 8px;
+    margin: -8px -8px -8px -12px;
+    color: var(--primary);
+    font-size: 17px;
+    white-space: nowrap;
+    cursor: pointer;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateX(30px);
+    transition: opacity 0.3s, transform 0.45s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0.45s;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.settings-back svg {
+    width: 11px;
+    height: 19px;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.settings-sheet.on-layout .settings-back { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.settings-sheet.on-layout .settings-back:active { opacity: 0.4; }
+
+.settings-done {
+    grid-column: 3;
+    justify-self: end;
+    background: transparent;
+    border: none;
+    padding: 8px;
+    margin: -8px;                       /* expanded invisible touch target */
+    color: var(--primary);
+    font-size: 17px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.2s;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.settings-done:active { opacity: 0.4; }
+
+/* The pages (Settings, Interface Layout) are stacked in one grid cell, so the sheet keeps the
+   height of the taller one. Each scrolls on its own. The inner page slides in from the right
+   and the first moves a little to the left, as in an iOS navigation push. */
+.settings-pages {
+    flex: 0 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    overflow: hidden;
+    overflow: clip;                     /* not even focus can scroll it sideways to the off-screen page */
+}
+
+/* Positioned so the inner page always paints over the first one: an untransformed
+   page would otherwise sit under the transformed (pushed-back) one. */
+.settings-body {
+    position: relative;
+    grid-area: 1 / 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 10px 20px max(24px, env(safe-area-inset-bottom, 0px));
+    background-color: var(--sheet-bg);
+    outline: none;
+    transition: transform 0.45s cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.settings-body[data-page="layout"] { z-index: 1; transform: translateX(100%); }
+.settings-sheet.on-layout .settings-body[data-page="main"] { transform: translateX(-30%); }
+.settings-sheet.on-layout .settings-body[data-page="layout"] { transform: none; box-shadow: -10px 0 30px var(--shadow-subtle); }
+
+/* Opening the sheet resets it to the first page without animating. */
+.settings-sheet.instant .settings-body,
+.settings-sheet.instant .settings-title,
+.settings-sheet.instant .settings-back { transition: none; }
+
+.settings-section + .settings-section { margin-top: 32px; }
+
+.settings-section-title {
+    margin: 0 0 8px 16px;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--secondary-text);
+}
+
+.settings-group {
+    background-color: var(--group-bg);
+    border-radius: 16px;
+    overflow: hidden;
+}
+
+.settings-note {
+    margin: 8px 16px 0;
+    font-size: 13px;
+    line-height: 1.35;
+    color: var(--secondary-text);
+}
+
+/* A tappable row in a group: icon tile, label, then a chevron when it opens a page. */
+.settings-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 50px;
+    padding: 0 14px 0 16px;
+    border: none;
+    background-color: transparent;
+    color: var(--text);
+    font-size: 17px;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.settings-row:active { background-color: var(--row-pressed); }
+.settings-row-label { flex: 1; }
+
+.settings-chevron {
+    width: 8px;
+    height: 14px;
+    flex-shrink: 0;
+    fill: none;
+    stroke: var(--placeholder);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.7;
+}
+
+/* An action row, such as Reset Layout. */
+.settings-row-action { color: var(--primary); }
+.settings-row-action:disabled { color: var(--placeholder); cursor: default; }
+.settings-row-action:disabled:active { background-color: transparent; }
+
+/* iOS-style icon tile. Interface Layout: three stacked bars (toolbar, photo, values). */
+.row-icon {
+    width: 29px;
+    height: 29px;
+    flex-shrink: 0;
+    border-radius: 7px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    background-color: var(--primary);
+}
+
+.row-icon-layout span { width: 15px; height: 3px; border-radius: 1px; background-color: #ffffff; }
+.row-icon-layout span:nth-child(2) { height: 7px; }
+
+/* ----- About (foot of the first page) -----
+   Set apart from the settings: no group card, more room above. One row, as a store listing:
+   icon, name and credit, then the link. The icon casts a soft glow in its own colors: a blurred
+   copy of it, behind it and a little lower. */
+/* The pages share one height, so the first page can have room to spare (when Interface Layout is
+   taller). It goes above the About section, which then sits at the foot of the sheet. */
+.settings-body[data-page="main"] { display: flex; flex-direction: column; }
+.settings-body[data-page="main"] > * { flex-shrink: 0; }
+
+.about {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    margin-top: 40px;
+}
+
+.about-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 14px;
+}
+
+/* Too narrow for one row (iPhone SE, 1st generation): the link goes under the name. */
+@media (max-width: 359px) {
+    .about-row { grid-template-columns: auto minmax(0, 1fr); row-gap: 8px; }
+    .about-icon { grid-row: span 2; }
+    .about-link { justify-self: start; }
+}
+
+.about-icon {
+    position: relative;
+    flex-shrink: 0;
+    width: 56px;
+    height: 56px;
+}
+
+.about-icon::before {
+    content: '';
+    position: absolute;
+    inset: 5px;
+    border-radius: 22%;
+    background: url("../images/in-app-icon-1024.png") center / cover no-repeat;
+    filter: blur(11px) saturate(1.4);
+    opacity: 0.5;
+    transform: translateY(5px);
+}
+
+.about-icon img {
+    position: relative;                 /* over the glow */
+    display: block;
+    width: 100%;
+    height: 100%;
+    -webkit-user-drag: none;
+}
+
+/* SF Pro Rounded on Apple devices, after the icon's rounded dropper. */
+.about-name {
+    margin: 0;
+    font-family: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.about-by {
+    margin: 1px 0 0;
+    font-size: 14px;
+    color: var(--secondary-text);
+}
+
+/* A tinted capsule, as iOS draws a secondary button. */
+.about-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 32px;
+    padding: 0 14px 0 15px;
+    border-radius: 16px;
+    background-color: rgba(0,122,255,0.14);
+    color: var(--primary);
+    font-size: 15px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: opacity 0.15s, transform 0.15s;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.about-link:active { opacity: 0.6; transform: scale(0.96); }
+.about-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+
+.about-link svg {
+    width: 10px;
+    height: 10px;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.about-version { display: block; }   /* its own line; takes no room if version.js is missing */
+
+.about-legal {
+    margin: 16px 0 0;
+    font-size: 12px;
+    line-height: 1.5;
+    text-align: center;
+    text-wrap: balance;
+    color: var(--secondary-text);
+}
+
+/* ----- Interface Layout page ----- */
+
+/* The live miniature: .preview-thumb (62 x 124) shown at 1.6x. */
+.layout-preview-group { display: flex; justify-content: center; padding: 22px 0; }
+.layout-preview { width: 99px; height: 198px; }
+.layout-preview .preview-thumb { transform: scale(1.6); transform-origin: 0 0; }
+
+.layout-preview .thumb-bar,
+.layout-preview .thumb-canvas,
+.layout-preview .thumb-card {
+    transition: transform 0.35s cubic-bezier(0.32, 0.72, 0, 1), background-color 0.2s;
+}
+
+/* A phone on its side: the miniature sits beside the list, so both stay in view. */
+@media (orientation: landscape) and (max-height: 500px) {
+    .settings-body[data-page="layout"] {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-content: start;
+        column-gap: 20px;
+    }
+    .layout-preview-section { grid-row: 1 / span 2; }
+    .layout-preview-section + .settings-section { margin-top: 0; }
+    .layout-preview-group { padding: 22px 28px; }
+}
+
+/* The reorder list. Rows are dragged anywhere on the row; the grip only marks it. */
+.layout-group { overflow: visible; }    /* lets a lifted row's shadow spill out */
+.layout-list { list-style: none; margin: 0; padding: 0; }
+
+.layout-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 52px;
+    padding: 0 16px;
+    border-radius: 12px;
+    font-size: 17px;
+    cursor: grab;
+    outline: none;
+    touch-action: none;
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s, background-color 0.25s;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* Hairline separator, inset past the tile. */
+.layout-row::after {
+    content: '';
+    position: absolute;
+    left: 58px;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    transform: scaleY(0.5);
+    transform-origin: bottom;
+    background-color: var(--separator);
+    transition: opacity 0.2s;
+}
+
+.layout-row:last-child::after,
+.layout-list.dragging .layout-row::after { opacity: 0; }
+
+.layout-row:focus-visible { box-shadow: inset 0 0 0 2px var(--primary); }
+
+/* The row under the finger: lifted above the others; js/settings/layout-editor.js moves it. */
+.layout-row.lifted {
+    z-index: 1;
+    background-color: var(--group-bg);
+    box-shadow: 0 10px 28px rgba(0,0,0,0.2), 0 0 0 0.5px var(--border-subtle);
+    cursor: grabbing;
+    transition: box-shadow 0.2s, background-color 0.2s;
+}
+
+.layout-label { flex: 1; }
+
+.layout-grip {
+    width: 18px;
+    height: 11px;
+    flex-shrink: 0;
+    opacity: 0.7;
+    background:
+        linear-gradient(var(--placeholder), var(--placeholder)) 0 0 / 100% 1.5px no-repeat,
+        linear-gradient(var(--placeholder), var(--placeholder)) 0 4.75px / 100% 1.5px no-repeat,
+        linear-gradient(var(--placeholder), var(--placeholder)) 0 9.5px / 100% 1.5px no-repeat;
+}
+
+/* Each row's tile: a small drawing of its part of the app. */
+.layout-tile {
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    background-color: var(--box-default);
+    box-shadow: inset 0 0 0 0.5px var(--border-subtle);
+    color: var(--placeholder);
+}
+
+.layout-tile .icon-svg { width: 18px; height: 18px; fill: currentColor; }
+.tile-dot { width: 4px; height: 4px; border-radius: 50%; background-color: currentColor; }
+
+.tile-seg {
+    position: relative;
+    width: 10px;
+    height: 7px;
+    border-radius: 2px;
+    box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.tile-seg::after {
+    content: '';
+    position: absolute;
+    left: 2px;
+    top: 2px;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background-color: var(--primary);
+}
+
+.tile-lines {
+    width: 10px;
+    height: 6px;
+    background:
+        linear-gradient(currentColor, currentColor) 0 0 / 10px 2px no-repeat,
+        linear-gradient(currentColor, currentColor) 0 4px / 7px 2px no-repeat;
+}
+
+.tile-swatch { width: 7px; height: 7px; border-radius: 50%; background-color: #ff9f0a; }
+
+/* Picture picker (Appearance): phone previews of this app, each with a check circle. */
+.preview-picker {
+    display: flex;
+    justify-content: space-evenly;
+    padding: 20px 8px 16px;
+}
+
+.preview-option {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.preview-name { font-size: 15px; }
+
+.preview-thumb {
+    position: relative;
+    display: block;
+    width: 62px;
+    height: 124px;
+    border-radius: 11px;
+    overflow: hidden;
+    box-shadow: 0 0 0 1px var(--border-subtle), 0 2px 8px var(--shadow-subtle);
+    transition: transform 0.15s ease-out;
+}
+
+.preview-option:active .preview-thumb { transform: scale(0.95); }
+.preview-option input:focus-visible ~ .preview-thumb { outline: 2px solid var(--primary); outline-offset: 3px; }
+
+.preview-check {
+    position: relative;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.5px var(--placeholder);
+    transition: background-color 0.15s, box-shadow 0.15s;
+}
+
+.preview-check::after {
+    content: '';
+    position: absolute;
+    left: 8px;
+    top: 4px;
+    width: 4px;
+    height: 10px;
+    border: solid #ffffff;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg) scale(0);
+    transition: transform 0.2s ease-out;
+}
+
+.preview-option input:checked ~ .preview-check { background-color: var(--primary); box-shadow: none; }
+.preview-option input:checked ~ .preview-check::after { transform: rotate(45deg) scale(1); }
+
+/* The miniature app. .thumb-light / .thumb-dark fix its colors (theme previews);
+   .thumb-current follows the current theme (layout previews). */
+.thumb-current {
+    --t-bg: var(--app-bg);
+    --t-box: var(--box-default);
+    --t-card: var(--card);
+    --t-line: var(--border-subtle);
+    --t-ink: var(--placeholder);
+    --t-strong: var(--text);
+    --t-gold: var(--gold);
+}
+
+.thumb-light {
+    --t-bg: #ffffff;
+    --t-box: #f2f2f7;
+    --t-card: #ffffff;
+    --t-line: rgba(0,0,0,0.1);
+    --t-ink: #aeaeb2;
+    --t-strong: #1c1c1e;
+    --t-gold: #ffc400;
+}
+
+.thumb-dark {
+    --t-bg: #000000;
+    --t-box: #1c1c1e;
+    --t-card: #1c1c1e;
+    --t-line: rgba(255,255,255,0.12);
+    --t-ink: #636366;
+    --t-strong: #f2f2f7;
+    --t-gold: #ffcc1a;
+}
+
+.thumb-screen {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 9px 4px 6px;
+    background-color: var(--t-bg);
+}
+
+.thumb-auto .thumb-dark { clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+
+.thumb-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 6px;
+    padding: 0 1px;
+}
+
+/* The miniature is laid out like the app (see "Layout"), so every preview shows the
+   current order. */
+.thumb-bar { order: var(--order-toolbar, 0); }
+.thumb-canvas { order: var(--order-photo, 1); }
+.thumb-card { order: var(--order-values, 2); }
+.thumb-btn { order: 3; }
+
+/* The part being moved on the Interface Layout page, tinted. */
+.thumb-screen .thumb-focus { background-color: rgba(0,122,255,0.22); }
+
+.thumb-bar.thumb-focus {
+    margin: -2px -2px;
+    padding: 2px 3px;
+    border-radius: 3px;
+}
+
+.thumb-dot { width: 4px; height: 4px; border-radius: 50%; background-color: var(--t-ink); }
+.thumb-lock { background-color: var(--t-strong); box-shadow: -7px 0 0 var(--t-ink); }
+
+.thumb-seg {
+    position: relative;
+    width: 20px;
+    height: 6px;
+    border-radius: 2px;
+    background-color: var(--t-box);
+    box-shadow: inset 0 0 0 0.5px var(--t-line);
+}
+
+.thumb-seg::after {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 1.5px;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background-color: #007AFF;
+}
+
+.thumb-canvas {
+    flex: 1;
+    border-radius: 3px;
+    background-color: var(--t-box);
+    box-shadow: inset 0 0 0 0.5px var(--t-line);
+}
+
+.thumb-card {
+    flex-shrink: 0;
+    height: 15px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 3px 0 4px;
+    border-radius: 3px;
+    background-color: var(--t-card);
+    box-shadow: inset 0 0 0 0.5px var(--t-line);
+}
+
+.thumb-text {
+    width: 13px;
+    height: 6px;
+    background:
+        linear-gradient(var(--t-ink), var(--t-ink)) 0 0 / 13px 2px no-repeat,
+        linear-gradient(var(--t-ink), var(--t-ink)) 0 4px / 9px 2px no-repeat;
+}
+
+.thumb-swatch { width: 8px; height: 8px; border-radius: 50%; background-color: #ff9f0a; }
+
+/* Paste Photo and Select Photo */
+.thumb-btn {
+    flex-shrink: 0;
+    display: flex;
+    gap: 2px;
+    height: 8px;
+}
+
+.thumb-btn::before,
+.thumb-btn::after {
+    content: '';
+    flex: 1;
+    border-radius: 2.5px;
+    background-color: #007AFF;
+}
+
+.thumb-btn::before { background-color: var(--t-gold); }
+
+@media (prefers-reduced-motion: reduce) {
+    .btn,
+    .upload-btn-wrapper[data-message="paste"] .btn:not(.btn-paste),
+    .upload-btn-wrapper[data-message="select"] .btn-paste { transition: background-color 0.2s, opacity 0.2s; }
+
+    .settings-sheet { transform: none; opacity: 0; transition: opacity 0.2s ease; }
+    .settings-layer.open .settings-sheet { opacity: 1; }
+
+    .settings-sheet .settings-body[data-page],
+    .settings-sheet.on-layout .settings-body[data-page="main"] { transform: none; transition: opacity 0.2s ease; }
+    .settings-sheet .settings-body[data-page="layout"],
+    .settings-sheet.on-layout .settings-body[data-page="main"] { opacity: 0; }
+    .settings-sheet.on-layout .settings-body[data-page="layout"] { opacity: 1; }
+}
