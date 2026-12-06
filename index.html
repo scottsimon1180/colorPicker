@@ -6,7 +6,10 @@
 
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <!-- Must stay "default": under black-translucent, iOS 26+ blurs the top of an installed app
+         whatever the page does (see .status-band in css/style.css). iOS reads this only when the
+         app is added to the Home Screen: after changing it, delete the app and add it again. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
 
     <meta name="apple-mobile-web-app-title" content="IOS Color Picker">
 

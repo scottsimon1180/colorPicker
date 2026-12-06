@@ -116,7 +116,10 @@ body {
    colour already there), and its transparent 11px bottom border keeps the box
    over 10px tall where the inset is 0 (landscape, a Safari tab). Never hide it,
    shrink it, or give it a gradient or backdrop-filter: the blur comes back.
-   This app: bar style black-translucent; the colour is --app-bg (dimmed under the
+   The bar style must be `default`: under black-translucent iOS keeps its blur in
+   an installed app whatever the page does, and the band only tints it. Under
+   `default` the inset is 0, so the band paints nothing and iOS only reads its colour.
+   This app: the colour is --app-bg (dimmed under the
    settings sheet, below); z-index 200 keeps it above every fixed layer (crosshair
    100, settings 150). iOS reads it only when a fixed element appears or goes, so
    every change to its colour goes through js/ui/system-bars.js. */
