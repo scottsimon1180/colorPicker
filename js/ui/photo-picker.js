@@ -158,7 +158,7 @@
 
     // Without the Clipboard API (plain HTTP, older browsers) only a keyboard paste can work.
     function pasteUnavailableMessage() {
-        if (!window.matchMedia || !window.matchMedia("(pointer: fine)").matches) return "Paste isn't available here";
+        if (!DESKTOP && !window.matchMedia?.("(pointer: fine)").matches) return "Paste isn't available here";
         return /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "Press ⌘V to paste" : "Press Ctrl+V to paste";
     }
 
@@ -203,6 +203,7 @@
         if (!handle) return;  // opening the app by itself keeps the current photo
 
         const token = nextLoad();
+        App.settingsSheet.closeSettings();
         try {
             const file = await handle.getFile();
             if (token === loadToken) await loadImage(file, selectBtn, token);

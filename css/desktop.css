@@ -55,8 +55,12 @@
 
 :root[data-input="desktop"] .upload-btn-wrapper { --photo-button-height: 52px; }
 
-:root[data-input="desktop"] .upload-btn-wrapper .btn { padding-block: 0; font-size: 0.9375rem; }
+:root[data-input="desktop"] .upload-btn-wrapper .btn { padding: 0 8px; font-size: 0.9375rem; }
 :root[data-input="desktop"] .upload-btn-wrapper:not([data-message]) .btn { transition: background-color 0.2s; }
+:root[data-input="desktop"] .upload-btn-wrapper:not([data-message]) .btn-paste-icon {
+    flex-basis: clamp(40px, 10vw, 52px);
+    margin-right: 6px;
+}
 :root[data-input="desktop"] .upload-btn-wrapper[data-message] .btn { white-space: normal; }
 
 /* The Appearance previews reflect this layout even when a mobile order is saved. */
@@ -88,6 +92,7 @@
 
     :root[data-input="desktop"] .upload-btn-wrapper:not([data-message]) .btn-paste-icon {
         flex: 1 1 0;
+        margin-right: 10px;
         padding-inline: 12px;
     }
 
@@ -102,8 +107,4 @@
     :root[data-input="desktop"] .color-value { font-size: 0.75rem; }
     :root[data-input="desktop"] #color-swatch { width: 22px; height: 22px; }
     :root[data-input="desktop"] .upload-btn-wrapper .btn { padding-inline: 3px; font-size: 0.8125rem; }
-    :root[data-input="desktop"] .upload-btn-wrapper:not([data-message]) .btn-paste-icon {
-        flex-basis: 40px;
-        margin-right: 6px;
-    }
 }

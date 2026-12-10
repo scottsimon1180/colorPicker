@@ -253,5 +253,5 @@
         });
     }
 
-    App.settingsSheet = Object.freeze({ init, syncSettingsControls, showSettingsPage });
+    App.settingsSheet = Object.freeze({ init, syncSettingsControls, showSettingsPage, closeSettings });
 })(window.ColorPicker);

@@ -84,6 +84,10 @@
         App.viewport.measureOrigin();
         const { x, y } = pointerPos(e);
         const target = clamp((wheelZoom?.target ?? state.zoom) * Math.exp(-delta * DESKTOP_WHEEL_ZOOM_SPEED), 1, state.maxZoom);
+        if (target === state.zoom) {
+            wheelZoom = null;
+            return;
+        }
         if (reducedMotion.matches) {
             wheelZoom = null;
             App.viewport.zoomAbout(x, y, target);
@@ -229,15 +233,11 @@
         return { x: e.clientX - state.layout.left, y: e.clientY - state.layout.top };
     }
 
-    function pointerBackground({ x, y }) {
+    function pointerPixel({ x, y }) {
         const { width, height } = state.image;
-        const [r, g, b, alpha] = x >= 0 && x < width && y >= 0 && y < height
+        return x >= 0 && x < width && y >= 0 && y < height
             ? App.photo.pixelAt(Math.floor(x), Math.floor(y))
             : [0, 0, 0, 0];
-        if (alpha === 255) return [r, g, b];
-        const opacity = alpha / 255;
-        const canvas = getComputedStyle(container).backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [255, 255, 255];
-        return [r, g, b].map((channel, i) => channel * opacity + canvas[i] * (1 - opacity));
     }
 
     function desktopCursor(point) {
@@ -270,7 +270,7 @@
         const cursorKind = desktopCursor(point);
         const showPlus = cursorKind === "plus";
         selectionPointer.classList.toggle("visible", showPlus);
-        if (showPlus) App.reticle.drawPlus(selectionPointer, point, pointerBackground(App.viewport.toImage(point)));
+        if (showPlus) App.reticle.drawPlus(selectionPointer, point, pointerPixel(App.viewport.toImage(point)));
 
         const cursor = showPlus ? "none" : cursorKind;
         if (cursor === shownCursor) return;
@@ -335,7 +335,10 @@
     function endViewPointer(e) {
         if (!state.viewPointers.delete(e.pointerId)) return;
         state.viewBaseline = pointerSpread();  // pinch → pan carries on smoothly
-        if (DESKTOP) container.classList.remove("is-panning");
+        if (DESKTOP) {
+            container.classList.remove("is-panning");
+            App.frameLoop.invalidate("cursor");
+        }
     }
 
     function init() {

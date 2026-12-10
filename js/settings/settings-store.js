@@ -69,7 +69,7 @@
         if (!themeColorMeta) return;
         const color = getComputedStyle(document.documentElement).getPropertyValue("--app-bg").trim();
         if (color) themeColorMeta.content = color;
-        if (DESKTOP) App.frameLoop.invalidate("cursor");
+        if (DESKTOP) App.frameLoop.invalidate("cursor", "reticle");
     }
 
     function init() {

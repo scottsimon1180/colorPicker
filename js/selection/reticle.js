@@ -13,7 +13,7 @@
 
     const { DESKTOP, MODE_PIXEL, DARK_CROSSHAIR_LUMINANCE } = App.config;
     const { clamp, luminance } = App.utils;
-    const { crosshair } = App.dom;
+    const { container, crosshair } = App.dom;
     const { state } = App;
     let desktopPixel = null;
 
@@ -59,7 +59,7 @@
         Object.assign(state.reticle, point);
         clampReticle();
         const { x, y } = samplePoint();
-        desktopPixel = { x, y };
+        desktopPixel = { x, y, rgba: null };
         App.frameLoop.invalidate("reticle");
     }
 
@@ -75,9 +75,15 @@
         return { x, y, center };
     }
 
-    // The fixed reticle and the mouse pointer share the plus geometry and contrast rule.
-    function drawPlus(element, point, [r, g, b]) {
-        element.classList.toggle("invert-dark", luminance(r, g, b) >= DARK_CROSSHAIR_LUMINANCE);
+    // Both desktop plus signs use the visible backdrop for transparent pixels.
+    function drawPlus(element, point, [r, g, b, alpha]) {
+        let brightness = luminance(r, g, b);
+        if (DESKTOP && alpha < 255) {
+            const opacity = alpha / 255;
+            const background = getComputedStyle(container).backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [255, 255, 255];
+            brightness = brightness * opacity + luminance(...background) * (1 - opacity);
+        }
+        element.classList.toggle("invert-dark", brightness >= DARK_CROSSHAIR_LUMINANCE);
         element.style.transform = `translate3d(${point.x}px, ${point.y}px, 0) translate(-50%, -50%)`;
     }
 
@@ -90,12 +96,16 @@
 
         if (!DESKTOP) clampReticle();
         const { x, y, center } = DESKTOP ? desktopSamplePoint() : samplePoint();
-        const rgba = App.photo.pixelAt(x, y);
-        const [r, g, b, a] = rgba;
+        const cached = DESKTOP && desktopPixel.rgba;
+        const rgba = cached || App.photo.pixelAt(x, y);
+        if (DESKTOP) desktopPixel.rgba = rgba;
 
         crosshair.classList.toggle("visible", !!center);
         if (center) drawPlus(crosshair, App.viewport.toContainer(center), rgba);
 
+        // Navigation only repositions the existing desktop pick. A fresh pick updates the card.
+        if (cached) return;
+        const [r, g, b, a] = rgba;
         if (a === 0) App.resultCard.clearDisplay();
         else App.resultCard.showColor(r, g, b);
     }

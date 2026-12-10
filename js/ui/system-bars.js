@@ -18,7 +18,7 @@
 (function (App) {
     "use strict";
 
-    const { SHEET_SLIDE_MS, SHEET_DIM_FADE_MS, THEME_FADE_MS } = App.config;
+    const { DESKTOP, SHEET_SLIDE_MS, SHEET_DIM_FADE_MS, THEME_FADE_MS } = App.config;
     const { reducedMotion } = App.utils;
     const { bottomBand } = App.dom;
 
@@ -91,7 +91,10 @@
     function endThemeFade() {
         clearTimeout(themeFadeTimer);
         themeFadeTimer = 0;
-        document.documentElement.classList.remove("theme-fade");
+        const classes = document.documentElement.classList;
+        const refreshContrast = DESKTOP && classes.contains("theme-fade");
+        classes.remove("theme-fade");
+        if (refreshContrast) App.frameLoop.invalidate("cursor", "reticle");
     }
 
     function init() {
