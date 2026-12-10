@@ -153,8 +153,9 @@
     // Dragging a row: it lifts and follows the finger; the rows it passes slide out of its way
     // and the miniature shows the order it would make. Releasing settles it into its new place.
     function onRowPointerDown(e) {
-        const row = e.target.closest(".layout-row");
-        if (!row || rowDrag || e.button !== 0) return;
+        const grip = e.target.closest(".layout-grip");
+        if (!grip || rowDrag || !e.isPrimary || e.button !== 0) return;
+        const row = grip.closest(".layout-row");
         const rows = layoutRows();
         const index = rows.indexOf(row);
         rowDrag = {
@@ -214,7 +215,9 @@
     }
 
     function endRowDrag(e) {
-        if (rowDrag && e.pointerId === rowDrag.id) finishRowDrag(e.type === "pointerup");
+        if (!rowDrag || e.pointerId !== rowDrag.id) return;
+        if (e.type === "pointerup") onRowPointerMove(e);
+        finishRowDrag(e.type === "pointerup");
     }
 
     function init() {
@@ -222,6 +225,7 @@
         layoutList.addEventListener("pointermove", onRowPointerMove);
         layoutList.addEventListener("pointerup", endRowDrag);
         layoutList.addEventListener("pointercancel", endRowDrag);
+        layoutList.addEventListener("lostpointercapture", endRowDrag);
 
         layoutList.addEventListener("keydown", (e) => {
             const row = e.target.closest(".layout-row");
@@ -241,6 +245,7 @@
         });
 
         layoutReset.addEventListener("click", () => {
+            finishRowDrag(false);
             const order = LAYOUT_PARTS.slice();
             flip(layoutRows(), () => placeRows(order));
             commitLayout(order);

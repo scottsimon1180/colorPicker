@@ -85,6 +85,7 @@
                 state.drag = { id: e.pointerId, kind: "lasso-move", start: u, startPoints: state.lasso, bounds: App.lasso.lassoBounds(state.lasso) };
             } else {
                 state.lasso = [App.lasso.clampToImage(u)];
+                App.resultCard.clearDisplay();
                 state.drag = { id: e.pointerId, kind: "lasso-draw" };
             }
         }
@@ -94,13 +95,18 @@
     function moveDrag(e, p) {
         const { drag, reticle } = state;
         switch (drag.kind) {
-            case "reticle":
-                reticle.x += p.x - drag.last.x;
-                reticle.y += p.y - drag.last.y;
+            case "reticle": {
+                const dx = p.x - drag.last.x;
+                const dy = p.y - drag.last.y;
+                if (!dx && !dy) return;
+                App.viewport.clearResizeAnchor();
+                reticle.x += dx;
+                reticle.y += dy;
                 drag.last = p;
                 App.reticle.clampReticle();
                 App.frameLoop.invalidate("reticle");
                 return;
+            }
 
             case "rect":
                 App.marquee.updateMarquee(App.viewport.toImage(p));
@@ -150,6 +156,7 @@
 
     // Ends whatever gesture is in progress: a selection drag finishes where it is, a pan or pinch stops.
     function cancelGestures() {
+        state.zoomAnim = null;
         if (state.drag) finishDrag();
         state.viewPointers.clear();
         state.viewBaseline = null;
@@ -186,6 +193,8 @@
     }
 
     function endPointer(e) {
+        // The last position can arrive only on release. Cancellation coordinates are unreliable.
+        if (e.type === "pointerup") onPointerMove(e);
         if (state.drag && e.pointerId === state.drag.id) finishDrag();
         if (state.viewPointers.delete(e.pointerId)) state.viewBaseline = pointerSpread();  // pinch → pan carries on smoothly
     }
@@ -196,6 +205,7 @@
         container.addEventListener("pointermove", onPointerMove);
         container.addEventListener("pointerup", endPointer);
         container.addEventListener("pointercancel", endPointer);
+        container.addEventListener("lostpointercapture", endPointer);
 
         // Stop iOS from turning touches on the photo into text selection, callouts or page zoom.
         container.addEventListener("touchstart", (e) => {

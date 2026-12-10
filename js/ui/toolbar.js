@@ -14,16 +14,19 @@
     const { lockBtn, gridBtn, gridIcon, modeButtons } = App.dom;
     const { state } = App;
 
+    function syncGrid() {
+        gridIcon.setAttribute("href", state.gridOn ? "#icon-grid" : "#icon-grid-slash");
+        gridBtn.setAttribute("aria-pressed", String(state.gridOn));
+    }
+
     // Brings the buttons in line with state.mode / gridOn / locked, and redraws what depends on them.
     function syncControls() {
-        const { mode, gridOn, locked } = state;
+        const { mode, locked } = state;
         modeButtons.forEach((btn, i) => {
             btn.classList.toggle("active", i === mode);
             btn.setAttribute("aria-pressed", String(i === mode));
         });
-        gridIcon.setAttribute("href", gridOn ? "#icon-grid" : "#icon-grid-slash");
-        gridBtn.setAttribute("aria-pressed", String(gridOn));
-        lockBtn.classList.toggle("locked", locked);
+        syncGrid();
         lockBtn.classList.toggle("unlocked", !locked);
         lockBtn.setAttribute("aria-pressed", String(locked));
         lockBtn.setAttribute("aria-label", locked ? "Unlock to pan and zoom" : "Lock to select colors");
@@ -46,13 +49,14 @@
 
         lockBtn.addEventListener("click", () => {
             App.gestures.cancelGestures();
+            App.viewport.clearResizeAnchor();
             state.locked = !state.locked;
             syncControls();  // locking re-reads the pixel now under the crosshair
         });
 
         gridBtn.addEventListener("click", () => {
             state.gridOn = !state.gridOn;
-            syncControls();
+            syncGrid();
             App.frameLoop.invalidate("image");
         });
     }

@@ -9,7 +9,7 @@
  * Dirty parts: "image" (photo + grid), "selection" (outline), "reticle" (crosshair + its pixel),
  * "zoomBtn" (the zoom-out button).
  *
- * Exposes App.frameLoop: requestFrame, markViewChanged, invalidate, renderNow,
+ * Exposes App.frameLoop: requestFrame, markViewChanged, invalidate, renderViewNow,
  * requestLiveAverage, cancelLiveAverage.
  */
 (function (App) {
@@ -28,6 +28,7 @@
     }
 
     function markViewChanged() {
+        App.viewport.clearResizeAnchor();
         viewChanged = true;
         requestFrame();
     }
@@ -38,7 +39,8 @@
     }
 
     // Runs the frame now instead of waiting for the next one (after a resize has cleared the canvases).
-    function renderNow() {
+    function renderViewNow() {
+        viewChanged = true;
         if (frameId) cancelAnimationFrame(frameId);
         frame(performance.now());
     }
@@ -86,6 +88,6 @@
     }
 
     App.frameLoop = Object.freeze({
-        requestFrame, markViewChanged, invalidate, renderNow, requestLiveAverage, cancelLiveAverage,
+        requestFrame, markViewChanged, invalidate, renderViewNow, requestLiveAverage, cancelLiveAverage,
     });
 })(window.ColorPicker);

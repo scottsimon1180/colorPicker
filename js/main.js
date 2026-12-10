@@ -41,8 +41,31 @@
 
     /* ===================== Resize and motion ===================== */
 
+    const visualViewport = window.visualViewport;
+    let viewportFrame = 0;
+
+    function syncViewport() {
+        viewportFrame = 0;
+        // Safari can update the visible area on a later frame than the window resize.
+        // Use CSS viewport units when the visual viewport is unavailable or magnified.
+        const height = visualViewport?.scale === 1 && visualViewport.height > 0
+            ? `${visualViewport.height}px`
+            : "";
+        const style = document.body.style;
+        if (height !== style.getPropertyValue("--visible-height")) style.setProperty("--visible-height", height);
+        App.viewport.handleResize();
+    }
+
+    function queueViewportSync() {
+        if (!viewportFrame) viewportFrame = requestAnimationFrame(syncViewport);
+    }
+
     if (typeof ResizeObserver === "function") new ResizeObserver(App.viewport.handleResize).observe(container);
-    window.addEventListener("resize", App.viewport.handleResize);
+    window.addEventListener("resize", queueViewportSync);
+    window.addEventListener("orientationchange", queueViewportSync);
+    window.addEventListener("pageshow", queueViewportSync);
+    visualViewport?.addEventListener("resize", queueViewportSync);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) queueViewportSync(); });
 
     if (typeof reducedMotion.addEventListener === "function") {
         reducedMotion.addEventListener("change", () => App.frameLoop.invalidate("selection"));
@@ -56,6 +79,6 @@
     App.settingsStore.applySettings();
     App.settingsSheet.syncSettingsControls();
     App.settingsSheet.showSettingsPage("main", false);
-    App.viewport.measureLayout();
+    syncViewport();
     App.toolbar.syncControls();
 })(window.ColorPicker);

@@ -15,7 +15,7 @@
     const { state } = App;
 
     function newSum() {
-        return { r: 0, g: 0, b: 0, n: 0, wr: 0, wg: 0, wb: 0, wa: 0 };
+        return { r: 0, g: 0, b: 0, weight: 0 };
     }
 
     // Adds pixels x0..x1 (inclusive, every `step`) of row y.
@@ -25,31 +25,25 @@
         const inc = step * 4;
         let i = (y * image.width + x0) * 4;
         const end = (y * image.width + x1) * 4;
-        let r = 0, g = 0, b = 0, n = 0;
+        let r = 0, g = 0, b = 0, weight = 0;
 
         if (image.hasAlpha) {
-            let wr = 0, wg = 0, wb = 0, wa = 0;
             for (; i <= end; i += inc) {
                 const a = d[i + 3];
-                r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
-                wr += d[i] * a; wg += d[i + 1] * a; wb += d[i + 2] * a; wa += a;
+                r += d[i] * a; g += d[i + 1] * a; b += d[i + 2] * a; weight += a;
             }
-            sum.wr += wr; sum.wg += wg; sum.wb += wb; sum.wa += wa;
         } else {
             for (; i <= end; i += inc) {
-                r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+                r += d[i]; g += d[i + 1]; b += d[i + 2]; weight++;
             }
         }
-        sum.r += r; sum.g += g; sum.b += b; sum.n += n;
+        sum.r += r; sum.g += g; sum.b += b; sum.weight += weight;
     }
 
     // Transparent pixels are weighted by their alpha so they don't drag the average toward black.
     function sumToColor(sum) {
-        if (!sum.n) return null;
-        if (state.image.hasAlpha && sum.wa > 0) {
-            return [Math.round(sum.wr / sum.wa), Math.round(sum.wg / sum.wa), Math.round(sum.wb / sum.wa)];
-        }
-        return [Math.round(sum.r / sum.n), Math.round(sum.g / sum.n), Math.round(sum.b / sum.n)];
+        if (!sum.weight) return null;  // empty or entirely transparent
+        return [Math.round(sum.r / sum.weight), Math.round(sum.g / sum.weight), Math.round(sum.b / sum.weight)];
     }
 
     // While dragging, big areas are sampled on a grid so every frame stays fast.
@@ -90,15 +84,9 @@
             const down = b.y > a.y;
             const top = down ? a : b;
             const bottom = down ? b : a;
-            edges.push({
-                top: top.y,
-                bottom: bottom.y,
-                x: top.x,
-                slope: (bottom.x - top.x) / (bottom.y - top.y),
-                dir: down ? 1 : -1,
-            });
+            edges.push({ top, bottom, dir: down ? 1 : -1 });
         }
-        edges.sort((e1, e2) => e1.top - e2.top);
+        edges.sort((e1, e2) => e1.top.y - e2.top.y);
 
         const sum = newSum();
         const active = [];
@@ -108,15 +96,15 @@
 
         for (let y = alignUp(rowStart, step); y <= rowEnd; y += step) {
             const yc = y + 0.5;
-            while (next < edges.length && edges[next].top <= yc) active.push(edges[next++]);
+            while (next < edges.length && edges[next].top.y <= yc) active.push(edges[next++]);
 
             let count = 0;
             for (let k = 0; k < active.length; k++) {
                 const e = active[k];
-                if (e.bottom <= yc) continue;  // finished
+                if (e.bottom.y <= yc) continue;  // finished
                 active[count] = e;
                 // Insertion-sort the crossing into place.
-                const x = e.x + (yc - e.top) * e.slope;
+                const x = App.lasso.crossingX(e.top, e.bottom, yc);
                 let j = count;
                 while (j > 0 && xs[j - 1] > x) { xs[j] = xs[j - 1]; dirs[j] = dirs[j - 1]; j--; }
                 xs[j] = x;
@@ -149,7 +137,7 @@
         else if (state.mode === MODE_LASSO && state.lasso.length >= 3) color = averageLasso(exact);
 
         if (color) App.resultCard.showColor(color[0], color[1], color[2]);
-        else if (exact) App.resultCard.clearDisplay();
+        else App.resultCard.clearDisplay();
     }
 
     App.averaging = Object.freeze({ updateSelectionColor });

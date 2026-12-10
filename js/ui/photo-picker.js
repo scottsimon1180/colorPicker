@@ -27,7 +27,7 @@
     "use strict";
 
     const { MAX_SOURCE_PIXELS, MAX_SOURCE_SIDE, LOAD_ERROR_MS, PLACEHOLDER_RELEASE_MS } = App.config;
-    const { placeholder, imageCanvas, fileInput, photoButtons, pasteBtn, selectBtn, photoStatus } = App.dom;
+    const { placeholder, imageCanvas, fileInput, photoButtons, pasteBtn, pasteLabel, selectBtn, photoStatus } = App.dom;
     const { state } = App;
 
     const NO_PHOTO_COPIED = "No photo on the clipboard";
@@ -40,15 +40,22 @@
 
     /* ===================== Button labels and messages ===================== */
 
+    function setPasteLabel(text, showText) {
+        pasteLabel.textContent = text;
+        pasteBtn.classList.toggle("btn-paste-icon", !showText);
+    }
+
     function syncButtonLabels() {
-        pasteBtn.textContent = linkToken === loadToken ? "Loading…" : state.image ? "Paste New" : "Paste Photo";
+        const loading = linkToken === loadToken;
+        setPasteLabel(loading ? "Loading…" : state.image ? "Paste New" : "Paste Photo", loading);
         selectBtn.textContent = state.image ? "Select New" : "Select Photo";
     }
 
     function showMessage(button, text) {
         clearTimeout(messageTimer);
         syncButtonLabels();
-        button.textContent = text;
+        if (button === pasteBtn) setPasteLabel(text, true);
+        else button.textContent = text;
         photoButtons.dataset.message = button === pasteBtn ? "paste" : "select";
         photoStatus.textContent = text;
         messageTimer = setTimeout(clearMessage, LOAD_ERROR_MS);
@@ -56,6 +63,7 @@
 
     function clearMessage() {
         clearTimeout(messageTimer);
+        messageTimer = 0;
         delete photoButtons.dataset.message;
         photoStatus.textContent = "";
         syncButtonLabels();
@@ -63,9 +71,11 @@
 
     // Starts a paste or pick, superseding any load still running (and its "Loading…").
     function nextLoad() {
-        const wasLoading = linkToken === loadToken;
         loadToken++;
-        if (wasLoading) clearMessage();
+        if (linkToken !== -1 || messageTimer) {
+            linkToken = -1;
+            clearMessage();
+        }
         return loadToken;
     }
 
@@ -78,28 +88,27 @@
     /* ===================== Paste ===================== */
 
     // Prefers a bitmap: Chrome can offer an SVG next to it.
-    function imageType(types) {
-        return types.find((type) => type.startsWith("image/") && type !== "image/svg+xml") ||
-            types.find((type) => type.startsWith("image/")) || null;
+    function preferredImage(items) {
+        return items.find(({ type }) => type.startsWith("image/") && type !== "image/svg+xml") ||
+            items.find(({ type }) => type.startsWith("image/"));
     }
 
     // The button: everything before the first await runs inside the tap, as iOS requires.
     async function pasteFromClipboard() {
+        const token = nextLoad();
         const clipboard = navigator.clipboard;
         if (!clipboard || typeof clipboard.read !== "function") {
             showMessage(pasteBtn, pasteUnavailableMessage());
             return;
         }
 
-        const token = nextLoad();
         let blob = null;
         let link = null;
         try {
             const items = await clipboard.read();
-            for (const item of items) {
-                const type = imageType(Array.from(item.types));
-                if (type) { blob = await item.getType(type); break; }
-            }
+            if (token !== loadToken) return;
+            const image = preferredImage(items.flatMap((item) => Array.from(item.types, (type) => ({ item, type }))));
+            if (image) blob = await image.item.getType(image.type);
             if (!blob) link = await linkFromItems(items);
         } catch (err) {
             if (token !== loadToken) return;
@@ -135,8 +144,9 @@
     function photoLink(text) {
         if (typeof text !== "string") return null;
         const trimmed = text.trim();
-        if (/^data:image\//i.test(trimmed)) return trimmed.replace(/\s+/g, "");  // base64 may be wrapped
+        if (/^data:image\/[^,]*;base64,/i.test(trimmed)) return trimmed.replace(/\s+/g, "");
         const line = trimmed.split(/[\r\n]+/).map((l) => l.trim()).find((l) => l && l[0] !== "#");
+        if (/^data:image\//i.test(line)) return line;  // keep spaces in SVG markup
         if (!line || /\s/.test(line)) return null;
         try {
             const url = new URL(line);
@@ -168,39 +178,32 @@
         if (!data) return;
         e.preventDefault();
 
-        const file = Array.from(data.files || []).find((f) => f.type.startsWith("image/")) ||
-            Array.from(data.items || [])
-                .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
-                .map((item) => item.getAsFile())
-                .find(Boolean);
+        const token = nextLoad();
+        const file = preferredImage(Array.from(data.files || [])) ||
+            preferredImage(Array.from(data.items || []).filter((item) => item.kind === "file")
+                .map((item) => item.getAsFile()).filter(Boolean));
         const link = file ? null : photoLink(data.getData("text/uri-list")) || photoLink(data.getData("text/plain"));
-        if (file) loadImage(file, pasteBtn, nextLoad());
-        else if (link) loadImageUrl(link, nextLoad());
+        if (file) loadImage(file, pasteBtn, token);
+        else if (link) loadImageUrl(link, token);
         else showMessage(pasteBtn, NO_PHOTO_COPIED);
     }
 
     /* ===================== Loading ===================== */
 
-    function readImage(blob) {
-        return new Promise((resolve, reject) => {
-            const url = URL.createObjectURL(blob);
-            const img = new Image();
-            img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-            img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("The photo could not be decoded.")); };
-            img.src = url;
-        });
-    }
-
-    // `button` is the one that shows a failure; `token` is this load's from loadToken.
+    // Keep the object URL alive through decoding and revoke it on every exit, including stale loads.
     async function loadImage(blob, button, token) {
+        let url;
         try {
-            const img = await readImage(blob);
+            url = URL.createObjectURL(blob);
+            const img = await readImageUrl(url, false);
             if (token !== loadToken) return;  // a newer paste or pick superseded this one
             setImage(img);
         } catch (err) {
             if (token !== loadToken) return;
             console.error(err);
             showMessage(button, CANT_OPEN);
+        } finally {
+            if (url) URL.revokeObjectURL(url);
         }
     }
 
@@ -213,7 +216,7 @@
             if (cors) img.crossOrigin = "anonymous";
             img.referrerPolicy = "no-referrer";
             img.onload = () => resolve(img);
-            img.onerror = () => reject(new Error("No photo could be loaded from " + link.slice(0, 200)));
+            img.onerror = () => reject(new Error("The photo could not be decoded or downloaded."));
             img.src = link;
         });
     }
@@ -260,15 +263,16 @@
         }
 
         const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(img, 0, 0, width, height);
-
         let data;
         try {
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext("2d");
+            if (!ctx) throw new Error("Unable to allocate the photo canvas.");
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = "high";
+            ctx.drawImage(img, 0, 0, width, height);
+            if (ctx.isContextLost?.()) throw new Error("Photo canvas lost.");
             data = ctx.getImageData(0, 0, width, height).data;
         } catch (err) {
             canvas.width = canvas.height = 0;

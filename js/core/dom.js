@@ -37,6 +37,8 @@
         /* ----- Result card ----- */
 
         resultCard: $("result-card"),
+        copyButton: $("copy-color"),
+        copyStatus: $("copy-status"),
         hexValue: $("hexValue"),
         rgbValue: $("rgbValue"),
         swatch: $("color-swatch"),
@@ -46,6 +48,7 @@
 
         photoButtons: document.querySelector(".upload-btn-wrapper"),
         pasteBtn: $("pasteBtn"),
+        pasteLabel: $("paste-label"),
         selectBtn: $("btnText"),
         fileInput: $("imageLoader"),
         photoStatus: $("photo-status"),

@@ -167,17 +167,11 @@
         }
     }
 
-    // Smoothed lasso outline: quadratic curves through the midpoints of the recorded points.
+    // Trace the same polygon used by the winding test and scanline average, including sparse corners.
     function traceLasso(ctx, o, s) {
         const { lasso } = state;
-        const n = lasso.length;
-        const px = (i) => o.x + lasso[i].x * s;
-        const py = (i) => o.y + lasso[i].y * s;
-        ctx.moveTo(px(0), py(0));
-        for (let i = 1; i < n - 1; i++) {
-            ctx.quadraticCurveTo(px(i), py(i), (px(i) + px(i + 1)) / 2, (py(i) + py(i + 1)) / 2);
-        }
-        if (n > 1) ctx.lineTo(px(n - 1), py(n - 1));
+        ctx.moveTo(o.x + lasso[0].x * s, o.y + lasso[0].y * s);
+        for (let i = 1; i < lasso.length; i++) ctx.lineTo(o.x + lasso[i].x * s, o.y + lasso[i].y * s);
     }
 
     App.renderer = Object.freeze({ drawImageLayer, drawSelectionLayer, hasSelection });

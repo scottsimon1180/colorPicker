@@ -5,7 +5,7 @@
  * every LASSO_POINT_SPACING CSS px. Its fill (view/renderer.js), hit test (pointInLasso) and
  * average (selection/averaging.js) all use the non-zero winding rule: keep them consistent.
  *
- * Exposes App.lasso: clampToImage, lassoBounds, pointInLasso, addLassoPoint.
+ * Exposes App.lasso: clampToImage, lassoBounds, crossingX, pointInLasso, addLassoPoint.
  */
 (function (App) {
     "use strict";
@@ -29,6 +29,12 @@
         return { minX, maxX, minY, maxY };
     }
 
+    // Use the same intersection for hit tests and pixel centres. Dividing first can push
+    // an exact boundary just past a centre (e.g. 12.5 * (7 / 25) > 3.5).
+    function crossingX(top, bottom, y) {
+        return top.x + (y - top.y) * (bottom.x - top.x) / (bottom.y - top.y);
+    }
+
     // Non-zero winding test: matches how the lasso's tint is filled on screen.
     function pointInLasso(u) {
         const { lasso } = state;
@@ -37,10 +43,9 @@
         for (let i = 0, n = lasso.length; i < n; i++) {
             const a = lasso[i];
             const b = lasso[(i + 1) % n];
-            const cross = (b.x - a.x) * (u.y - a.y) - (u.x - a.x) * (b.y - a.y);
             if (a.y <= u.y) {
-                if (b.y > u.y && cross > 0) winding++;
-            } else if (b.y <= u.y && cross < 0) {
+                if (b.y > u.y && crossingX(a, b, u.y) > u.x) winding++;
+            } else if (b.y <= u.y && crossingX(b, a, u.y) > u.x) {
                 winding--;
             }
         }
@@ -55,5 +60,5 @@
         if (Math.hypot(u.x - last.x, u.y - last.y) * App.viewport.pixelSize() >= LASSO_POINT_SPACING) lasso.push(u);
     }
 
-    App.lasso = Object.freeze({ clampToImage, lassoBounds, pointInLasso, addLassoPoint });
+    App.lasso = Object.freeze({ clampToImage, lassoBounds, crossingX, pointInLasso, addLassoPoint });
 })(window.ColorPicker);

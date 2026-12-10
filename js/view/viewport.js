@@ -8,15 +8,16 @@
  * centre from the container's centre, and clampPan() keeps the photo covering the view.
  *
  * Exposes App.viewport: pixelSize, imageOrigin, toImage, toContainer, visibleImageBounds,
- * measureOrigin, measureLayout, updateFit, clampPan, zoomAbout, handleResize.
+ * measureOrigin, updateFit, clampPan, zoomAbout, clearResizeAnchor, handleResize.
  */
 (function (App) {
     "use strict";
 
     const { MIN_MAX_ZOOM, MAX_PIXEL_SIZE } = App.config;
-    const { clamp } = App.utils;
-    const { container, imageCanvas, selectionCanvas, zoomOutBtn } = App.dom;
+    const { clamp, sizeCanvas } = App.utils;
+    const { imageCanvas, selectionCanvas, zoomOutBtn } = App.dom;
     const { state } = App;
+    let resizeAnchor = null;
 
     /* ===================== Coordinates ===================== */
 
@@ -34,14 +35,21 @@
 
     function toImage(p) {
         const s = pixelSize();
-        const o = imageOrigin();
-        return { x: (p.x - o.x) / s, y: (p.y - o.y) / s };
+        const { layout, image, panX, panY } = state;
+        // Work from the centre so an even-sized photo's midpoint is exact at any fit scale.
+        return {
+            x: image.width / 2 + (p.x - layout.width / 2 - panX) / s,
+            y: image.height / 2 + (p.y - layout.height / 2 - panY) / s,
+        };
     }
 
     function toContainer(u) {
         const s = pixelSize();
-        const o = imageOrigin();
-        return { x: o.x + u.x * s, y: o.y + u.y * s };
+        const { layout, image, panX, panY } = state;
+        return {
+            x: layout.width / 2 + panX + (u.x - image.width / 2) * s,
+            y: layout.height / 2 + panY + (u.y - image.height / 2) * s,
+        };
     }
 
     // The part of the container the photo actually covers, in container coords.
@@ -59,32 +67,13 @@
 
     /* ===================== Layout & resize ===================== */
 
-    function measureOrigin() {
-        const rect = container.getBoundingClientRect();
-        state.layout.left = rect.left + container.clientLeft;
-        state.layout.top = rect.top + container.clientTop;
+    function measureOrigin(rect = imageCanvas.getBoundingClientRect()) {
+        state.layout.left = rect.left;
+        state.layout.top = rect.top;
     }
 
-    function measureLayout() {
-        const { layout, zoomBtnCenter } = state;
-        measureOrigin();
-        const rect = container.getBoundingClientRect();
-        const style = getComputedStyle(container);
-        layout.width = Math.max(0, rect.width - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth));
-        layout.height = Math.max(0, rect.height - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth));
-        layout.dpr = window.devicePixelRatio || 1;
-
-        zoomBtnCenter.x = zoomOutBtn.offsetLeft + zoomOutBtn.offsetWidth / 2;
-        zoomBtnCenter.y = zoomOutBtn.offsetTop + zoomOutBtn.offsetHeight / 2;
-
-        const w = Math.max(1, Math.round(layout.width * layout.dpr));
-        const h = Math.max(1, Math.round(layout.height * layout.dpr));
-        for (const canvas of [imageCanvas, selectionCanvas]) {
-            if (canvas.width !== w || canvas.height !== h) {
-                canvas.width = w;
-                canvas.height = h;
-            }
-        }
+    function clearResizeAnchor() {
+        resizeAnchor = null;
     }
 
     function updateFit() {
@@ -117,35 +106,62 @@
     }
 
     function handleResize() {
-        const { layout, image, reticle } = state;
-        // Keep the same photo point at the centre of the view, and the crosshair on the same pixel.
-        let centre = null;
-        let reticlePoint = null;
-        if (image && layout.width > 0 && layout.height > 0) {
-            centre = toImage({ x: layout.width / 2, y: layout.height / 2 });
-            reticlePoint = toImage(reticle);
+        const { layout, image, reticle, zoomBtnCenter } = state;
+        const rect = imageCanvas.getBoundingClientRect();
+        const { width, height } = rect;
+        // A temporarily collapsed photo box cannot supply a valid fit or selection.
+        if (!width || !height) return;
+
+        measureOrigin(rect);
+        const dpr = window.devicePixelRatio || 1;
+        const sizeChanged = width !== layout.width || height !== layout.height;
+        if (!sizeChanged && dpr === layout.dpr) return;
+
+        if (image && sizeChanged && !resizeAnchor) {
+            // Keep the unclamped view through intermediate sizes and rotations. A photo edit or
+            // gesture clears this anchor so the next resize follows the user's new view.
+            resizeAnchor = {
+                zoom: state.zoom,
+                panX: state.panX / pixelSize(),
+                panY: state.panY / pixelSize(),
+                reticle: layout.width && layout.height ? toImage(reticle) : null,
+            };
         }
+        Object.assign(layout, { width, height, dpr });
+        zoomBtnCenter.x = zoomOutBtn.offsetLeft + zoomOutBtn.offsetWidth / 2;
+        zoomBtnCenter.y = zoomOutBtn.offsetTop + zoomOutBtn.offsetHeight / 2;
 
-        measureLayout();
-
-        if (image) {
+        if (image && sizeChanged) {
+            App.gestures.cancelGestures();
+            const anchor = resizeAnchor;
+            state.zoom = anchor.zoom;
             updateFit();
-            if (centre) {
-                const s = pixelSize();
-                state.panX = s * (image.width / 2 - centre.x);
-                state.panY = s * (image.height / 2 - centre.y);
-            }
+            state.panX = anchor.panX * pixelSize();
+            state.panY = anchor.panY * pixelSize();
             clampPan();
-            if (reticlePoint) Object.assign(reticle, toContainer(reticlePoint));
-            App.photo.buildPreview();
+            if (anchor.reticle) {
+                if (App.reticle.reticleActive()) {
+                    const p = toContainer(anchor.reticle);
+                    state.panX += clamp(p.x, 0, width) - p.x;
+                    state.panY += clamp(p.y, 0, height) - p.y;
+                    clampPan();
+                }
+                Object.assign(reticle, toContainer(anchor.reticle));
+            } else {
+                Object.assign(reticle, { x: width / 2, y: height / 2 });
+            }
         }
 
-        App.frameLoop.markViewChanged();
-        App.frameLoop.renderNow();  // the canvases were just cleared by resizing; repaint before the browser does
+        const w = Math.max(1, Math.round(width * dpr));
+        const h = Math.max(1, Math.round(height * dpr));
+        sizeCanvas(imageCanvas, w, h);
+        sizeCanvas(selectionCanvas, w, h);
+        if (image) App.photo.buildPreview();
+        App.frameLoop.renderViewNow();  // the canvases were just cleared; repaint before the browser does
     }
 
     App.viewport = Object.freeze({
         pixelSize, imageOrigin, toImage, toContainer, visibleImageBounds,
-        measureOrigin, measureLayout, updateFit, clampPan, zoomAbout, handleResize,
+        measureOrigin, updateFit, clampPan, zoomAbout, clearResizeAnchor, handleResize,
     });
 })(window.ColorPicker);

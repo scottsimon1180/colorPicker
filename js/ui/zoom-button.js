@@ -12,7 +12,7 @@
     "use strict";
 
     const { ZOOM_RESET_MS } = App.config;
-    const { luminance } = App.utils;
+    const { luminance, reducedMotion } = App.utils;
     const { zoomOutBtn } = App.dom;
     const { state } = App;
 
@@ -20,6 +20,7 @@
         const { image } = state;
         const show = !!image && !state.locked && state.zoom > 1.01;
         zoomOutBtn.classList.toggle("visible", show);
+        zoomOutBtn.disabled = !show;
         if (!show) return;
 
         // Black or white, whichever stands out against the photo pixel behind the button.
@@ -33,7 +34,9 @@
     }
 
     function startZoomReset() {
-        if (!state.image) return;
+        if (!state.image || state.locked) return;
+        App.viewport.clearResizeAnchor();
+        App.gestures.cancelGestures();
         state.zoomAnim = { start: null, zoom: state.zoom, panX: state.panX, panY: state.panY };
         App.frameLoop.requestFrame();
     }
@@ -42,7 +45,7 @@
     function stepZoomReset(now) {
         const anim = state.zoomAnim;
         if (anim.start === null) anim.start = now;
-        const t = Math.min(1, (now - anim.start) / ZOOM_RESET_MS);
+        const t = reducedMotion.matches ? 1 : Math.min(1, (now - anim.start) / ZOOM_RESET_MS);
         const e = 1 - Math.pow(1 - t, 3);  // ease-out cubic
         state.zoom = anim.zoom + (1 - anim.zoom) * e;
         state.panX = anim.panX * (1 - e);

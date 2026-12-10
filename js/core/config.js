@@ -61,8 +61,12 @@
             theme: Object.freeze(["auto", "light", "dark"]),
         }),
         LAYOUT_PARTS: Object.freeze(["toolbar", "photo", "values"]),   // the default order, top to bottom
+        SHEET_SWIPE_SLOP: 8,           // movement in CSS px allowed while a press is still a tap
         SHEET_DISMISS_FRACTION: 0.25,  // dragging the sheet down this share of its height closes it…
         SHEET_DISMISS_VELOCITY: 0.5,   // …and so does a flick faster than this (CSS px per ms)
+        SHEET_FLICK_MAX_AGE_MS: 100,   // a pause before release cancels the flick
+        SHEET_SCROLL_PROJECTION_MS: 120, // projects the release velocity for touch scrolling
+        SHEET_UP_RESISTANCE: 6,        // the header only gives a little when pulled upward
         ROW_LIFT_SCALE: 1.02,          // a layout row grows this much while dragged
 
         /* ----- System bars (ui/system-bars.js); each matches its transition in css/style.css ----- */

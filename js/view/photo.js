@@ -9,6 +9,7 @@
 (function (App) {
     "use strict";
 
+    const { sizeCanvas } = App.utils;
     const { state } = App;
 
     // [r, g, b] of source pixel (x, y); x and y must be whole and inside the photo.
@@ -36,14 +37,22 @@
 
         const width = Math.max(1, Math.round(image.width * target));
         const height = Math.max(1, Math.round(image.height * target));
-        const canvas = image.preview ? image.preview.canvas : document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = "high";
-        ctx.drawImage(image.canvas, 0, 0, width, height);
-        image.preview = { canvas, scale: target, sx: width / image.width, sy: height / image.height };
+        // The preview is optional. Under memory pressure the renderer can use the source directly.
+        let canvas;
+        try {
+            canvas = image.preview ? image.preview.canvas : document.createElement("canvas");
+            sizeCanvas(canvas, width, height);
+            const ctx = canvas.getContext("2d");
+            if (!ctx) throw new Error("Unable to allocate the preview.");
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = "high";
+            ctx.drawImage(image.canvas, 0, 0, width, height);
+            if (ctx.isContextLost?.()) throw new Error("Preview canvas lost.");
+            image.preview = { canvas, scale: target, sx: width / image.width, sy: height / image.height };
+        } catch (err) {
+            if (canvas) canvas.width = canvas.height = 0;
+            image.preview = null;
+        }
     }
 
     function releaseImage() {

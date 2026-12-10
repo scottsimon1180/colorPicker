@@ -2,9 +2,9 @@
  * iOS Color Picker: settings/settings-sheet.js
  *
  * The Settings bottom sheet over a dimmed app, opened by the gear (#settings-btn). Done, a tap on
- * the backdrop, Escape, or dragging the title bar down closes it; a pointercancel (iOS taking the
- * touch) settles it back open. While it is open the app regions are inert and any gesture on the
- * photo has been cancelled.
+ * the backdrop, Escape, or swiping the sheet down closes it. A swipe on a page scrolls it toward
+ * the top first. While the sheet is open the app regions are inert and any gesture on the photo
+ * has been cancelled.
  *
  * Two pages share the sheet: "main" (Settings) and "layout" (Interface Layout, see
  * settings/layout-editor.js). showSettingsPage() pushes the inner page in from the right, as on iOS.
@@ -20,15 +20,20 @@
 (function (App) {
     "use strict";
 
-    const { SHEET_DISMISS_FRACTION, SHEET_DISMISS_VELOCITY, SHEET_DIM_FADE_MS } = App.config;
     const {
-        statusBand, appRegions, settingsBtn, settingsLayer, settingsSheet, settingsHeader, settingsBackdrop,
+        SHEET_SWIPE_SLOP, SHEET_DISMISS_FRACTION, SHEET_DISMISS_VELOCITY, SHEET_FLICK_MAX_AGE_MS,
+        SHEET_SCROLL_PROJECTION_MS, SHEET_UP_RESISTANCE, SHEET_DIM_FADE_MS,
+    } = App.config;
+    const { reducedMotion } = App.utils;
+    const {
+        statusBand, appRegions, settingsBtn, settingsLayer, settingsSheet, settingsBackdrop,
         settingsDone, settingsBack, settingsPages, pageTitles, settingInputs, openLayoutBtn,
     } = App.dom;
 
     let settingsOpen = false;
     let settingsPage = "main";
-    let sheetDrag = null;   // { id, startY, lastY, lastT, velocity, offset, height } while the title bar is dragged
+    let sheetDrag = null;
+    let suppressPointerClick = false;
 
     /* ===================== Choice settings ===================== */
 
@@ -53,9 +58,11 @@
 
     // Shows a page ("main" or "layout"). Pushing slides it in from the right, as on iOS.
     function showSettingsPage(name, animate) {
+        releaseSheetDrag();
         App.layoutEditor.finishRowDrag(false);
         settingsPage = name;
         const inner = name === "layout";
+        settingsBack.inert = !inner;
         if (!animate) settingsSheet.classList.add("instant");
         else App.systemBars.noteSheetMotion();
         settingsSheet.classList.toggle("on-layout", inner);
@@ -87,6 +94,7 @@
         settingsPages.layout.scrollTop = 0;
         showSettingsPage("main", false);
         appRegions.forEach((el) => { el.inert = true; });
+        settingsSheet.inert = false;
         settingsLayer.classList.add("open");
         document.documentElement.classList.add("settings-open");
         App.systemBars.setSheetBars(true);
@@ -100,6 +108,7 @@
         App.layoutEditor.finishRowDrag(false);
         releaseSheetDrag();
         appRegions.forEach((el) => { el.inert = false; });
+        settingsSheet.inert = true;
         settingsLayer.classList.remove("open");
         document.documentElement.classList.remove("settings-open");
         App.systemBars.setSheetBars(false);
@@ -107,61 +116,96 @@
         settingsBtn.focus({ preventScroll: true });
     }
 
-    // Ends a title-bar drag and hands the sheet, backdrop and status band back to their CSS
+    // Ends a drag and hands the sheet, backdrop and status band back to their CSS
     // transitions, which animate them from where the finger left them to open (or, if
     // closeSettings follows, to closed).
     function releaseSheetDrag() {
         const d = sheetDrag;
         sheetDrag = null;
+        if (!d?.pulling) return;
         settingsLayer.classList.remove("dragging");
         settingsSheet.style.transform = "";
         settingsBackdrop.style.opacity = "";
         statusBand.style.transition = "";
         statusBand.style.removeProperty("--sheet-dim");
-        if (d) {
-            App.systemBars.noteSheetMotion();
-            App.systemBars.refresh(SHEET_DIM_FADE_MS);
-        }
-        return d;
+        App.systemBars.noteSheetMotion();
+        App.systemBars.refresh(SHEET_DIM_FADE_MS);
     }
 
-    function onHeaderPointerDown(e) {
-        if (!settingsOpen || sheetDrag || e.button !== 0 || e.target.closest("button")) return;
+    function onSheetPointerDown(e) {
+        if (!settingsOpen || sheetDrag || !e.isPrimary || e.button !== 0 || e.target.closest(".layout-grip")) return;
+        const page = settingsPages[settingsPage];
         sheetDrag = {
-            id: e.pointerId, startY: e.clientY, lastY: e.clientY, lastT: e.timeStamp, velocity: 0, offset: 0,
-            height: Math.max(1, settingsSheet.offsetHeight),
+            id: e.pointerId, startX: e.clientX, startY: e.clientY, lastY: e.clientY, lastT: e.timeStamp,
+            page: page.contains(e.target) ? page : null,
+            axis: null, velocity: 0, offset: 0, height: Math.max(1, settingsSheet.offsetHeight), pulling: false,
         };
-        try { settingsHeader.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer: nothing to capture */ }
-        App.systemBars.endThemeFade();
-        settingsLayer.classList.add("dragging");
-        statusBand.style.transition = "none";
     }
 
-    function onHeaderPointerMove(e) {
-        if (!sheetDrag || e.pointerId !== sheetDrag.id) return;
-        const dt = e.timeStamp - sheetDrag.lastT;
-        if (dt > 0) sheetDrag.velocity = (e.clientY - sheetDrag.lastY) / dt;
-        sheetDrag.lastY = e.clientY;
-        sheetDrag.lastT = e.timeStamp;
-        // Down follows the finger; up only gives a little, as the sheet is already fully open.
-        const dy = e.clientY - sheetDrag.startY;
-        sheetDrag.offset = dy > 0 ? dy : dy / 6;
-        settingsSheet.style.transform = `translateY(${sheetDrag.offset}px)`;
+    function setSheetOffset(d, offset) {
+        if (offset === d.offset) return;
+        if (!d.pulling) {
+            d.pulling = true;
+            App.systemBars.endThemeFade();
+            settingsLayer.classList.add("dragging");
+            statusBand.style.transition = "none";
+        }
+        d.offset = offset;
+        settingsSheet.style.transform = `translateY(${offset}px)`;
         // The backdrop lightens as the sheet goes down; the status band (over the backdrop) keeps
         // in step, or a darker strip would show behind the status bar in light mode.
-        const dim = 1 - Math.min(1, Math.max(0, sheetDrag.offset) / sheetDrag.height);
+        const dim = 1 - Math.min(1, Math.max(0, offset) / d.height);
         settingsBackdrop.style.opacity = String(dim);
         statusBand.style.setProperty("--sheet-dim", `${dim * 100}%`);
         App.systemBars.refresh();
     }
 
+    function onSheetPointerMove(e) {
+        const d = sheetDrag;
+        if (!d || e.pointerId !== d.id) return;
+        if (!d.axis) {
+            const dx = Math.abs(e.clientX - d.startX);
+            const dy = Math.abs(e.clientY - d.startY);
+            if (Math.max(dx, dy) < SHEET_SWIPE_SLOP) return;
+            d.axis = dy > dx ? "vertical" : "horizontal";
+            suppressPointerClick = true;
+            if (e.type === "pointermove") {
+                try { settingsSheet.setPointerCapture(e.pointerId); } catch (err) { /* synthetic pointer */ }
+            }
+        }
+        if (d.axis !== "vertical" || e.clientY === d.lastY) return;
+
+        const delta = e.clientY - d.lastY;
+        const dt = e.timeStamp - d.lastT;
+        if (dt > 0) d.velocity = delta / dt;
+        d.lastY = e.clientY;
+        d.lastT = e.timeStamp;
+
+        if (d.page) {
+            // Consume the pull in the scroll view first. Any distance past the top moves the
+            // sheet, and reversing the gesture brings the sheet back before scrolling again.
+            const position = d.offset + delta - d.page.scrollTop;
+            d.page.scrollTop = Math.max(0, -position);
+            setSheetOffset(d, Math.max(0, position));
+        } else {
+            const dy = e.clientY - d.startY;
+            setSheetOffset(d, dy >= 0 ? dy : dy / SHEET_UP_RESISTANCE);
+        }
+    }
+
     function endSheetDrag(e) {
-        if (!sheetDrag || e.pointerId !== sheetDrag.id) return;
-        const d = releaseSheetDrag();
+        const d = sheetDrag;
+        if (!d || e.pointerId !== d.id) return;
+        if (e.type === "pointerup") onSheetPointerMove(e);
+        releaseSheetDrag();
         if (e.type !== "pointerup") return;  // cancelled (e.g. iOS took the touch): settle back open
-        const flick = e.timeStamp - d.lastT < 100 ? d.velocity : 0;
+        const flick = e.timeStamp - d.lastT < SHEET_FLICK_MAX_AGE_MS ? d.velocity : 0;
         const farEnough = d.offset > d.height * SHEET_DISMISS_FRACTION;
-        if (flick > SHEET_DISMISS_VELOCITY || (farEnough && flick > -SHEET_DISMISS_VELOCITY)) closeSettings();
+        if (d.offset > 0 && (flick > SHEET_DISMISS_VELOCITY || (farEnough && flick > -SHEET_DISMISS_VELOCITY))) {
+            closeSettings();
+        } else if (d.offset === 0 && d.page && e.pointerType === "touch" && flick && !reducedMotion.matches) {
+            d.page.scrollBy({ top: -flick * SHEET_SCROLL_PROJECTION_MS, behavior: "smooth" });
+        }
     }
 
     function init() {
@@ -179,10 +223,27 @@
             openLayoutBtn.focus({ preventScroll: true });
         });
 
-        settingsHeader.addEventListener("pointerdown", onHeaderPointerDown);
-        settingsHeader.addEventListener("pointermove", onHeaderPointerMove);
-        settingsHeader.addEventListener("pointerup", endSheetDrag);
-        settingsHeader.addEventListener("pointercancel", endSheetDrag);
+        settingsSheet.addEventListener("pointerdown", onSheetPointerDown);
+        window.addEventListener("pointermove", onSheetPointerMove);
+        window.addEventListener("pointerup", endSheetDrag);
+        window.addEventListener("pointercancel", endSheetDrag);
+        window.addEventListener("blur", releaseSheetDrag);
+        settingsSheet.addEventListener("lostpointercapture", (e) => {
+            if (e.target === settingsSheet) endSheetDrag(e);
+        });
+        settingsSheet.addEventListener("dragstart", (e) => e.preventDefault());
+
+        // A pointer drag can still generate a click, including on labels that forward the click
+        // to a setting, or on the backdrop during dismissal. A new press or a keyboard click works normally.
+        settingsLayer.addEventListener("pointerdown", (e) => {
+            if (!sheetDrag && e.isPrimary && e.button === 0) suppressPointerClick = false;
+        }, true);
+        settingsLayer.addEventListener("click", (e) => {
+            if (suppressPointerClick && e.detail > 0) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+            }
+        }, true);
 
         settingsBtn.addEventListener("click", openSettings);
         settingsDone.addEventListener("click", closeSettings);
