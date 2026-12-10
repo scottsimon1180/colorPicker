@@ -24,8 +24,10 @@
         imageCanvas: $("imageCanvas"),
         selectionCanvas: $("selectionCanvas"),
         placeholder: $("placeholderContent"),
+        placeholderText: document.querySelector(".placeholder-text"),
         zoomOutBtn: $("zoom-out-btn"),
         crosshair: $("crosshair"),
+        selectionPointer: $("selection-pointer"),
 
         /* ----- Toolbar ----- */
 

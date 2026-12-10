@@ -13,7 +13,7 @@
 (function (App) {
     "use strict";
 
-    const { MIN_MAX_ZOOM, MAX_PIXEL_SIZE } = App.config;
+    const { DESKTOP, MIN_MAX_ZOOM, MAX_PIXEL_SIZE } = App.config;
     const { clamp, sizeCanvas } = App.utils;
     const { imageCanvas, selectionCanvas, zoomOutBtn } = App.dom;
     const { state } = App;
@@ -25,12 +25,7 @@
 
     // The photo's top-left corner, in container coords.
     function imageOrigin() {
-        const s = pixelSize();
-        const { layout, image } = state;
-        return {
-            x: (layout.width - image.width * s) / 2 + state.panX,
-            y: (layout.height - image.height * s) / 2 + state.panY,
-        };
+        return toContainer({ x: 0, y: 0 });
     }
 
     function toImage(p) {
@@ -120,11 +115,18 @@
         if (image && sizeChanged && !resizeAnchor) {
             // Keep the unclamped view through intermediate sizes and rotations. A photo edit or
             // gesture clears this anchor so the next resize follows the user's new view.
+            const point = DESKTOP ? null : toImage(reticle);
+            if (point && App.reticle.reticleActive()) {
+                const { x, y, center } = App.reticle.samplePoint();
+                // A drag against a viewport edge can sit on the boundary of the selected pixel.
+                if (point.x < x || point.x >= x + 1) point.x = center.x;
+                if (point.y < y || point.y >= y + 1) point.y = center.y;
+            }
             resizeAnchor = {
                 zoom: state.zoom,
                 panX: state.panX / pixelSize(),
                 panY: state.panY / pixelSize(),
-                reticle: layout.width && layout.height ? toImage(reticle) : null,
+                reticle: layout.width && layout.height ? point : null,
             };
         }
         Object.assign(layout, { width, height, dpr });
@@ -142,12 +144,13 @@
             if (anchor.reticle) {
                 if (App.reticle.reticleActive()) {
                     const p = toContainer(anchor.reticle);
-                    state.panX += clamp(p.x, 0, width) - p.x;
-                    state.panY += clamp(p.y, 0, height) - p.y;
+                    const inset = Math.min(0.5, pixelSize() / 4, width / 2, height / 2);
+                    state.panX += clamp(p.x, inset, width - inset) - p.x;
+                    state.panY += clamp(p.y, inset, height - inset) - p.y;
                     clampPan();
                 }
                 Object.assign(reticle, toContainer(anchor.reticle));
-            } else {
+            } else if (!DESKTOP) {
                 Object.assign(reticle, { x: width / 2, y: height / 2 });
             }
         }

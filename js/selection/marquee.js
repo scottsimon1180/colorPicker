@@ -5,13 +5,13 @@
  * normalizedMarquee() gives min and max. A press either starts a new box, moves the box, or grabs
  * an edge or corner to resize it (marqueeHit); updateMarquee() applies the drag in progress.
  *
- * Exposes App.marquee: normalizedMarquee, marqueeHit, updateMarquee.
+ * Exposes App.marquee: normalizedMarquee, marqueeHit, toPixel, updateMarquee.
  */
 (function (App) {
     "use strict";
 
     const { HANDLE_HIT_RADIUS } = App.config;
-    const { clamp } = App.utils;
+    const { clamp, snapPixelBoundary } = App.utils;
     const { state } = App;
 
     function normalizedMarquee() {
@@ -25,7 +25,7 @@
     }
 
     // What a press at image point u grabs: "move", "new", or an edge / corner ("n", "se", …).
-    function marqueeHit(u) {
+    function marqueeHit(u, precise = false) {
         if (!state.marquee) return "new";
         const n = normalizedMarquee();
         const left = n.minX;
@@ -39,44 +39,48 @@
         const insideX = u.x >= left && u.x <= right;
         const insideY = u.y >= top && u.y <= bottom;
 
-        // On a box too small to have separate edge zones, a press inside it moves it.
+        // Keep the centre of small boxes available for moving. The mouse can also grab their edges.
+        const tx = precise && insideX ? Math.min(t, (right - left) / 3) : t;
+        const ty = precise && insideY ? Math.min(t, (bottom - top) / 3) : t;
         let v = "";
-        if (!insideY || bottom - top > 2 * t) {
+        if (precise || !insideY || bottom - top > 2 * t) {
             const dTop = Math.abs(u.y - top);
             const dBottom = Math.abs(u.y - bottom);
-            if (Math.min(dTop, dBottom) <= t) v = dTop <= dBottom ? "n" : "s";
+            if (Math.min(dTop, dBottom) <= ty) v = dTop <= dBottom ? "n" : "s";
         }
         let h = "";
-        if (!insideX || right - left > 2 * t) {
+        if (precise || !insideX || right - left > 2 * t) {
             const dLeft = Math.abs(u.x - left);
             const dRight = Math.abs(u.x - right);
-            if (Math.min(dLeft, dRight) <= t) h = dLeft <= dRight ? "w" : "e";
+            if (Math.min(dLeft, dRight) <= tx) h = dLeft <= dRight ? "w" : "e";
         }
 
         if (v || h) return v + h;
         return insideX && insideY ? "move" : "new";
     }
 
-    // Applies the rect drag in progress (state.drag) with the finger at image point u.
-    function updateMarquee(u) {
+    function toPixel(u) {
+        return { x: Math.floor(snapPixelBoundary(u.x)), y: Math.floor(snapPixelBoundary(u.y)) };
+    }
+
+    // Applies the rect drag in progress with the finger at an integer image pixel.
+    function updateMarquee({ x: px, y: py }) {
         const W = state.image.width;
         const H = state.image.height;
-        const px = Math.floor(u.x);
-        const py = Math.floor(u.y);
-        const cx = (v) => clamp(v, 0, W - 1);
-        const cy = (v) => clamp(v, 0, H - 1);
-        const { drag } = state;
-        const action = drag.action;
-
+        const { action, startPixel, startBox: b } = state.drag;
         if (action === "new") {
-            state.marquee.x2 = cx(px);
-            state.marquee.y2 = cy(py);
+            const x1 = Math.max(0, Math.min(startPixel.x, px));
+            const x2 = Math.min(W - 1, Math.max(startPixel.x, px));
+            const y1 = Math.max(0, Math.min(startPixel.y, py));
+            const y2 = Math.min(H - 1, Math.max(startPixel.y, py));
+            state.marquee = x1 <= x2 && y1 <= y2 ? { x1, y1, x2, y2 } : null;
             return;
         }
 
-        const b = drag.startBox;
-        const dx = px - drag.startPixel.x;
-        const dy = py - drag.startPixel.y;
+        const cx = (v) => clamp(v, 0, W - 1);
+        const cy = (v) => clamp(v, 0, H - 1);
+        const dx = px - startPixel.x;
+        const dy = py - startPixel.y;
 
         if (action === "move") {
             const w = b.maxX - b.minX;
@@ -95,5 +99,5 @@
         state.marquee = marquee;
     }
 
-    App.marquee = Object.freeze({ normalizedMarquee, marqueeHit, updateMarquee });
+    App.marquee = Object.freeze({ normalizedMarquee, marqueeHit, toPixel, updateMarquee });
 })(window.ColorPicker);

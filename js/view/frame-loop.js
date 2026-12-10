@@ -1,13 +1,13 @@
 /*
  * iOS Color Picker: view/frame-loop.js
  *
- * All drawing and pixel reads happen in frame(), at most once per animation frame. Event handlers
- * only change state, then call invalidate(...) with the parts that need redoing, or
- * markViewChanged() after any zoom or pan (which redoes them all). Frames repeat only while the
- * marching ants or the zoom-reset animation are running.
+ * Drawing and live color reads happen in frame(), at most once per animation frame. Event handlers
+ * call invalidate(...) with the parts that need redoing, or markViewChanged() after any zoom or pan
+ * (which redoes them all). Frames repeat only while the
+ * marching ants or a zoom animation are running.
  *
  * Dirty parts: "image" (photo + grid), "selection" (outline), "reticle" (crosshair + its pixel),
- * "zoomBtn" (the zoom-out button).
+ * "zoomBtn" (the zoom-out button), "cursor" (desktop mouse cursor).
  *
  * Exposes App.frameLoop: requestFrame, markViewChanged, invalidate, renderViewNow,
  * requestLiveAverage, cancelLiveAverage.
@@ -16,12 +16,13 @@
     "use strict";
 
     const { reducedMotion } = App.utils;
+    const { DESKTOP } = App.config;
     const { state } = App;
 
     let frameId = 0;
     let viewChanged = false;
     let liveAveragePending = false;
-    const dirty = { image: false, selection: false, reticle: false, zoomBtn: false };
+    const dirty = { image: false, selection: false, reticle: false, zoomBtn: false, cursor: false };
 
     function requestFrame() {
         if (!frameId) frameId = requestAnimationFrame(frame);
@@ -45,7 +46,7 @@
         frame(performance.now());
     }
 
-    // The next frame re-averages the rect / lasso while it is dragged (sampled; exact on release).
+    // The next frame updates the live average when the selection is small enough.
     function requestLiveAverage() {
         liveAveragePending = true;
         requestFrame();
@@ -61,6 +62,7 @@
 
     function frame(now) {
         frameId = 0;
+        const wheelZooming = DESKTOP && App.gestures.stepWheelZoom(now);
 
         if (state.zoomAnim) {
             App.zoomButton.stepZoomReset(now);
@@ -77,14 +79,16 @@
             App.averaging.updateSelectionColor(false);
         }
 
+        const cursorDirty = DESKTOP && (dirty.reticle || dirty.selection || dirty.cursor);
         if (dirty.reticle) { dirty.reticle = false; App.reticle.updateReticle(); }
         if (dirty.image) { dirty.image = false; App.renderer.drawImageLayer(); }
 
         const ants = antsAnimating();
         if (ants || dirty.selection) { dirty.selection = false; App.renderer.drawSelectionLayer(now); }
         if (dirty.zoomBtn) { dirty.zoomBtn = false; App.zoomButton.updateZoomButton(); }
+        if (cursorDirty) { dirty.cursor = false; App.gestures.updateDesktopCursor(); }
 
-        if (ants || state.zoomAnim) requestFrame();
+        if (ants || state.zoomAnim || wheelZooming) requestFrame();
     }
 
     App.frameLoop = Object.freeze({

@@ -11,14 +11,14 @@
 (function (App) {
     "use strict";
 
-    const { ZOOM_RESET_MS } = App.config;
+    const { DESKTOP, ZOOM_RESET_MS } = App.config;
     const { luminance, reducedMotion } = App.utils;
     const { zoomOutBtn } = App.dom;
     const { state } = App;
 
     function updateZoomButton() {
         const { image } = state;
-        const show = !!image && !state.locked && state.zoom > 1.01;
+        const show = !!image && (DESKTOP || !state.locked) && state.zoom > 1.01;
         zoomOutBtn.classList.toggle("visible", show);
         zoomOutBtn.disabled = !show;
         if (!show) return;
@@ -34,7 +34,7 @@
     }
 
     function startZoomReset() {
-        if (!state.image || state.locked) return;
+        if (!state.image || (!DESKTOP && state.locked)) return;
         App.viewport.clearResizeAnchor();
         App.gestures.cancelGestures();
         state.zoomAnim = { start: null, zoom: state.zoom, panX: state.panX, panY: state.panY };
@@ -56,6 +56,7 @@
 
     function init() {
         zoomOutBtn.addEventListener("pointerdown", (e) => {
+            if (DESKTOP && e.button !== 0) return;
             e.preventDefault();
             e.stopPropagation();  // don't start a pan underneath
             startZoomReset();

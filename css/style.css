@@ -499,7 +499,7 @@ button { font: inherit; }
 .btn-paste .icon-svg { display: none; }
 
 .btn-paste-icon { flex: 0 1 var(--photo-button-height); padding-inline: 0; }
-.btn-paste-icon .icon-svg { display: block; width: 24px; height: 24px; margin: auto; }
+.btn-paste-icon .icon-svg { display: block; width: 24px; height: 24px; margin: auto; color: white; }
 
 .upload-btn-wrapper[data-message="paste"] .btn:not(.btn-paste),
 .upload-btn-wrapper[data-message="select"] .btn-paste {
@@ -535,22 +535,37 @@ button { font: inherit; }
     .btn { padding-block: 12px; }
 }
 
-/* The crosshair moves with the photo box and can extend over its border. */
-#crosshair {
-    --circle-size: 45px;
-    --circle-stroke: 6px;
+/* Both plus signs use the same marks and color transition. */
+.crosshair-plus {
     --cross-size: 7px;
     --cross-stroke: 1px;
     --cross-color: #ffffff;
+    --cross-dark-color: #1c1c1e;
+    --cross-shadow: 0 0 2px rgba(0,0,0,0.3);
 
     display: none; position: absolute; top: 0; left: 0;
-    width: var(--circle-size); height: var(--circle-size);
     pointer-events: none; z-index: 100;
     will-change: transform;
 }
 
+.crosshair-plus.invert-dark { --cross-color: var(--cross-dark-color); }
+
+.crosshair-plus::before, .crosshair-plus::after {
+    content: ''; position: absolute; top: 50%; left: 50%;
+    background-color: var(--cross-color); transform: translate(-50%, -50%);
+    transition: background-color 0.15s ease-out; box-shadow: var(--cross-shadow);
+}
+.crosshair-plus::before { width: var(--cross-size); height: var(--cross-stroke); }
+.crosshair-plus::after { width: var(--cross-stroke); height: var(--cross-size); }
+
+/* The ring can extend over the photo box border. */
+#crosshair {
+    --circle-size: 45px;
+    --circle-stroke: 6px;
+    width: var(--circle-size); height: var(--circle-size);
+}
+
 #crosshair.visible { display: block; }
-#crosshair.invert-dark { --cross-color: #1c1c1e; }
 
 .crosshair-ring {
     position: absolute; inset: 0; border-radius: 50%;
@@ -559,14 +574,6 @@ button { font: inherit; }
     mask: radial-gradient(circle closest-side, transparent calc(100% - var(--circle-stroke) - 0.5px), black calc(100% - var(--circle-stroke) + 0.5px));
     filter: drop-shadow(0 2px 4px rgba(0,0,0,0.4));
 }
-
-#crosshair::before, #crosshair::after {
-    content: ''; position: absolute; top: 50%; left: 50%;
-    background-color: var(--cross-color); transform: translate(-50%, -50%);
-    transition: background-color 0.15s ease-out; box-shadow: 0 0 2px rgba(0,0,0,0.3);
-}
-#crosshair::before { width: var(--cross-size); height: var(--cross-stroke); }
-#crosshair::after { width: var(--cross-stroke); height: var(--cross-size); }
 
 /* ===================== Settings sheet =====================
    A bottom sheet over a dimmed app, opened by #settings-btn (js/settings/settings-sheet.js).

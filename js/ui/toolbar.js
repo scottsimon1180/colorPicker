@@ -10,7 +10,7 @@
 (function (App) {
     "use strict";
 
-    const { MODE_PIXEL } = App.config;
+    const { DESKTOP, MODE_PIXEL } = App.config;
     const { lockBtn, gridBtn, gridIcon, modeButtons } = App.dom;
     const { state } = App;
 
@@ -47,12 +47,14 @@
     function init() {
         modeButtons.forEach((btn, i) => btn.addEventListener("click", () => setMode(i)));
 
-        lockBtn.addEventListener("click", () => {
-            App.gestures.cancelGestures();
-            App.viewport.clearResizeAnchor();
-            state.locked = !state.locked;
-            syncControls();  // locking re-reads the pixel now under the crosshair
-        });
+        if (!DESKTOP) {
+            lockBtn.addEventListener("click", () => {
+                App.gestures.cancelGestures();
+                App.viewport.clearResizeAnchor();
+                state.locked = !state.locked;
+                syncControls();  // locking re-reads the pixel now under the crosshair
+            });
+        }
 
         gridBtn.addEventListener("click", () => {
             state.gridOn = !state.gridOn;

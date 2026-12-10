@@ -3,7 +3,8 @@
  *
  * Getting a photo in: the Paste Photo and Select Photo buttons, the placeholder in the empty photo
  * box, the hidden file input (visually hidden but not display: none, and opened with
- * fileInput.click(), for iOS), and ⌘V / Ctrl+V.
+ * fileInput.click(), for iOS), keyboard paste (⌘V / Ctrl+V and desktop Ctrl+Z), and files opened
+ * with the installed app through the browser's launch queue.
  *
  * Pasting: the button reads the clipboard with navigator.clipboard.read(), which exists only in a
  * secure context (HTTPS, localhost) and must start inside the tap (iOS then shows its own Paste
@@ -13,10 +14,9 @@
  * file, so nothing is re-compressed. Reading its pixels needs the site's permission (CORS): a site
  * that serves the photo without it gets "That site blocks this photo".
  *
- * loadImage → object URL → Image → setImage (loadImageUrl: the link → Image → setImage). setImage copies the photo into a source canvas capped
- * at MAX_SOURCE_PIXELS (iOS Safari's canvas area limit; larger photos fail silently) and reads its
- * pixels once. The new photo is fully built before the old one is released, so a failed load keeps
- * the current photo. loadToken drops stale loads and pastes.
+ * loadImage → object URL → Image → setImage (loadImageUrl: the link → Image → setImage).
+ * The new photo's source is prepared before releasing the old one, so a failed load keeps the
+ * current photo. loadToken drops stale loads and pastes.
  *
  * Messages (no photo on the clipboard, a photo that can't be opened) show on the button that was
  * used, which takes the whole row for LOAD_ERROR_MS (data-message on the row; css/style.css).
@@ -26,7 +26,7 @@
 (function (App) {
     "use strict";
 
-    const { MAX_SOURCE_PIXELS, MAX_SOURCE_SIDE, LOAD_ERROR_MS, PLACEHOLDER_RELEASE_MS } = App.config;
+    const { DESKTOP, LOAD_ERROR_MS, PLACEHOLDER_RELEASE_MS } = App.config;
     const { placeholder, imageCanvas, fileInput, photoButtons, pasteBtn, pasteLabel, selectBtn, photoStatus } = App.dom;
     const { state } = App;
 
@@ -93,7 +93,7 @@
             items.find(({ type }) => type.startsWith("image/"));
     }
 
-    // The button: everything before the first await runs inside the tap, as iOS requires.
+    // The button and Ctrl+Z both start the clipboard read inside the user gesture.
     async function pasteFromClipboard() {
         const token = nextLoad();
         const clipboard = navigator.clipboard;
@@ -188,7 +188,30 @@
         else showMessage(pasteBtn, NO_PHOTO_COPIED);
     }
 
+    function onPasteShortcut(e) {
+        if (e.defaultPrevented || e.isComposing || !e.ctrlKey || e.altKey || e.metaKey || e.shiftKey ||
+                e.key.toLowerCase() !== "z" || photoButtons.inert || e.target.isContentEditable ||
+                e.target.matches?.("textarea, input:not([type='color'])")) return;
+        e.preventDefault();
+        if (!e.repeat) pasteFromClipboard();
+    }
+
     /* ===================== Loading ===================== */
+
+    async function onFileLaunch({ files }) {
+        const handle = files?.[0];  // the app displays one photo at a time
+        if (!handle) return;  // opening the app by itself keeps the current photo
+
+        const token = nextLoad();
+        try {
+            const file = await handle.getFile();
+            if (token === loadToken) await loadImage(file, selectBtn, token);
+        } catch (err) {
+            if (token !== loadToken) return;
+            console.error(err);
+            showMessage(selectBtn, CANT_OPEN);
+        }
+    }
 
     // Keep the object URL alive through decoding and revoke it on every exit, including stale loads.
     async function loadImage(blob, button, token) {
@@ -252,47 +275,15 @@
     }
 
     function setImage(img) {
-        let width = img.naturalWidth;
-        let height = img.naturalHeight;
-        if (!width || !height) throw new Error("The photo has no size.");
-
-        const shrink = Math.min(1, Math.sqrt(MAX_SOURCE_PIXELS / (width * height)), MAX_SOURCE_SIDE / Math.max(width, height));
-        if (shrink < 1) {
-            width = Math.max(1, Math.floor(width * shrink));
-            height = Math.max(1, Math.floor(height * shrink));
-        }
-
-        const canvas = document.createElement("canvas");
-        let data;
-        try {
-            canvas.width = width;
-            canvas.height = height;
-            const ctx = canvas.getContext("2d");
-            if (!ctx) throw new Error("Unable to allocate the photo canvas.");
-            ctx.imageSmoothingEnabled = true;
-            ctx.imageSmoothingQuality = "high";
-            ctx.drawImage(img, 0, 0, width, height);
-            if (ctx.isContextLost?.()) throw new Error("Photo canvas lost.");
-            data = ctx.getImageData(0, 0, width, height).data;
-        } catch (err) {
-            canvas.width = canvas.height = 0;
-            throw err;  // the current photo (if any) stays loaded
-        }
-
-        let hasAlpha = false;
-        for (let i = 3; i < data.length; i += 4) {
-            if (data[i] !== 255) { hasAlpha = true; break; }
-        }
+        const image = App.photo.createImage(img);
 
         // Drop any gesture on the old photo without finishing it (its coordinates no longer apply).
         state.drag = null;
-        state.viewPointers.clear();
-        state.viewBaseline = null;
+        App.gestures.cancelGestures();
         App.frameLoop.cancelLiveAverage();
-        state.zoomAnim = null;
 
         App.photo.releaseImage();
-        state.image = { width, height, data, hasAlpha, canvas, preview: null };
+        state.image = image;
 
         state.zoom = 1;
         state.panX = 0;
@@ -303,8 +294,12 @@
         state.marquee = null;
         state.lasso = [];
         App.resultCard.clearDisplay();
-        state.reticle.x = state.layout.width / 2;
-        state.reticle.y = state.layout.height / 2;
+        if (DESKTOP) {
+            App.reticle.centerReticle();
+        } else {
+            state.reticle.x = state.layout.width / 2;
+            state.reticle.y = state.layout.height / 2;
+        }
 
         placeholder.style.display = "none";
         imageCanvas.classList.add("loaded");
@@ -330,6 +325,11 @@
         selectBtn.addEventListener("click", openPicker);
         pasteBtn.addEventListener("click", pasteFromClipboard);
         document.addEventListener("paste", onPaste);
+        if (DESKTOP) {
+            pasteBtn.setAttribute("aria-keyshortcuts", "Control+Z");
+            document.addEventListener("keydown", onPasteShortcut);
+        }
+        window.launchQueue?.setConsumer(onFileLaunch);
 
         fileInput.addEventListener("change", () => {
             const file = fileInput.files && fileInput.files[0];

@@ -30,10 +30,16 @@
          in step with SETTING_CHOICES, LAYOUT_PARTS and SETTINGS_KEY in js/core/config.js. -->
     <script>
         (function () {
+            var root = document.documentElement;
+            var ua = navigator.userAgent;
+            var iOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+            if (!iOS && !/Android|Mobile|Tablet/.test(ua) && window.matchMedia &&
+                    window.matchMedia("(any-hover: hover) and (any-pointer: fine)").matches) {
+                root.dataset.input = "desktop";
+            }
             var nonDefault = { theme: ["light", "dark"] };
             var parts = ["toolbar", "photo", "values"];
             try {
-                var root = document.documentElement;
                 var saved = JSON.parse(localStorage.getItem("iosColorPicker.settings")) || {};
                 for (var name in nonDefault) {
                     if (nonDefault[name].indexOf(saved[name]) >= 0) root.setAttribute("data-" + name, saved[name]);
@@ -48,8 +54,7 @@
             // Title bar of an installed Chrome/Edge app (and Android's bars): the app's --app-bg, which
             // syncThemeColor() in js/settings/settings-store.js keeps up to date. Not on iPhone/iPad,
             // where the status bar comes from .status-band. The colors are --app-bg's in css/style.css.
-            var ua = navigator.userAgent;
-            if (!/iPhone|iPad|iPod/.test(ua) && !(/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) {
+            if (!iOS) {
                 var theme = document.documentElement.getAttribute("data-theme");
                 var dark = theme ? theme === "dark"
                     : !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -62,6 +67,7 @@
     </script>
 
     <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/desktop.css">
 </head>
 <body>
 
@@ -118,9 +124,10 @@
         <button id="zoom-out-btn" type="button" aria-label="Zoom out to full view" disabled>
             <svg class="icon-svg" aria-hidden="true"><use href="#icon-zoom-out"></use></svg>
         </button>
-        <div id="crosshair" aria-hidden="true">
+        <div id="crosshair" class="crosshair-plus" aria-hidden="true">
             <div class="crosshair-ring"></div>
         </div>
+        <div id="selection-pointer" class="crosshair-plus" aria-hidden="true"></div>
     </div>
 
     <div id="result-card">
@@ -227,7 +234,7 @@
                         <p class="settings-note">Auto follows your device's light or dark setting.</p>
                     </section>
 
-                    <section class="settings-section">
+                    <section class="settings-section layout-settings-section">
                         <div class="settings-group">
                             <button id="open-layout" class="settings-row" type="button">
                                 <span class="row-icon row-icon-layout" aria-hidden="true"><span></span><span></span><span></span></span>

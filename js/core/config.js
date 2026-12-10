@@ -15,23 +15,30 @@
     const App = (window.ColorPicker = {});
 
     App.config = Object.freeze({
+        DESKTOP: document.documentElement.dataset.input === "desktop",
+
         /* ----- Photo and view ----- */
 
-        MAX_SOURCE_PIXELS: 16777216,   // iOS Safari's canvas area limit (4096²); larger photos are scaled down
-        MAX_SOURCE_SIDE: 16384,        // longest side kept from a photo
+        MAX_SOURCE_PIXELS: 16777216,   // canvas area limit on iOS, independent of photo resolution
+        MAX_SOURCE_SIDE: 4096,         // maximum side for the full-size source canvas or preview
+        SOURCE_TILE_SIDE: 512,         // maximum side for on-demand source reads
+        SOURCE_BAND_PIXELS: 4194304,   // maximum cached row-band area for large photos
         MIN_MAX_ZOOM: 40,              // pinch-zoom always reaches at least 40× the fitted size…
         MAX_PIXEL_SIZE: 40,            // …and far enough that one photo pixel spans this many CSS px
         GRID_MIN_PIXEL_SIZE: 4,        // the pixel grid appears once a photo pixel is this many CSS px
         GRID_COLOR: "rgba(128, 128, 128, 0.5)",
         ZOOM_RESET_MS: 250,
         WHEEL_ZOOM_SPEED: 0.005,
+        DESKTOP_WHEEL_ZOOM_SPEED: 0.0025,
+        DESKTOP_WHEEL_ZOOM_MS: 55,     // time constant for easing desktop wheel input
 
         /* ----- Selections ----- */
 
+        DARK_CROSSHAIR_LUMINANCE: 128,  // use the dark plus on backgrounds at or above this brightness
         HANDLE_HIT_RADIUS: 15,         // CSS px around a marquee edge that grabs it for resizing
         HANDLE_SIZE: 8,                // CSS px
-        LASSO_POINT_SPACING: 2,        // CSS px between recorded lasso points
-        LIVE_SAMPLE_BUDGET: 250000,    // pixels averaged per frame while dragging (exact on release)
+        PIXEL_BOUNDARY_EPSILON: 1e-8, // source-pixel tolerance for coordinate round-off
+        LIVE_AVERAGE_PIXELS: 250000,   // larger selections are averaged on release
         SELECTION_FILL: "rgba(255, 255, 255, 0.15)",
         SELECTION_LINE_WIDTH: 1.5,
         ANTS_DASH: 6,                  // marching-ants dash length, CSS px

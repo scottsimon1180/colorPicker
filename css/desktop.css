@@ -1,0 +1,109 @@
+/* Desktop windows keep the toolbar and canvas full-width, with two areas in the bottom row. */
+:root[data-input="desktop"] body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(128px, 37vw, 320px);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    padding: clamp(10px, 2vw, 24px);
+    gap: 10px;
+}
+
+:root[data-input="desktop"] .toolbar { grid-area: 1 / 1 / 2 / -1; }
+:root[data-input="desktop"] .canvas-container { grid-area: 2 / 1 / 3 / -1; }
+:root[data-input="desktop"] #result-card { grid-area: 3 / 1; }
+:root[data-input="desktop"] .upload-btn-wrapper { grid-area: 3 / 2; }
+
+:root[data-input="desktop"] #mode-toggle,
+:root[data-input="desktop"] .layout-settings-section,
+:root[data-input="desktop"] .settings-body[data-page="layout"] { display: none; }
+
+:root[data-input="desktop"] .canvas-container:has(#imageCanvas.loaded):not(.is-panning) {
+    cursor: var(--photo-cursor, crosshair);
+}
+:root[data-input="desktop"] .canvas-container.is-panning { cursor: grabbing; }
+
+:root[data-input="desktop"] .crosshair-plus { --cross-dark-color: #000000; }
+
+:root[data-input="desktop"] #selection-pointer {
+    --cross-size: 15px;
+    --cross-shadow: none;
+    display: block;
+    visibility: hidden;
+    width: var(--cross-size);
+    height: var(--cross-size);
+}
+
+:root[data-input="desktop"] #selection-pointer.visible { visibility: visible; }
+
+:root[data-input="desktop"] #result-card {
+    height: auto;
+    min-width: 0;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 5px 12px;
+}
+
+:root[data-input="desktop"] .color-info,
+:root[data-input="desktop"] .color-row { min-width: 0; }
+
+:root[data-input="desktop"] .color-value {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+:root[data-input="desktop"] #color-swatch { width: 32px; height: 32px; }
+
+:root[data-input="desktop"] .upload-btn-wrapper { --photo-button-height: 52px; }
+
+:root[data-input="desktop"] .upload-btn-wrapper .btn { padding-block: 0; font-size: 0.9375rem; }
+:root[data-input="desktop"] .upload-btn-wrapper:not([data-message]) .btn { transition: background-color 0.2s; }
+:root[data-input="desktop"] .upload-btn-wrapper[data-message] .btn { white-space: normal; }
+
+/* The Appearance previews reflect this layout even when a mobile order is saved. */
+:root[data-input="desktop"] .preview-thumb {
+    width: clamp(64px, 22vw, 124px);
+    height: auto;
+    aspect-ratio: 16 / 10;
+    border-radius: 7px;
+}
+
+:root[data-input="desktop"] .thumb-screen {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44%;
+    grid-template-rows: 6px minmax(0, 1fr) 10px;
+    padding: 4px;
+}
+
+:root[data-input="desktop"] .thumb-bar { grid-area: 1 / 1 / 2 / -1; }
+:root[data-input="desktop"] .thumb-canvas { grid-area: 2 / 1 / 3 / -1; }
+:root[data-input="desktop"] .thumb-card { grid-area: 3 / 1; }
+:root[data-input="desktop"] .thumb-btn { grid-area: 3 / 2; }
+:root[data-input="desktop"] .thumb-card,
+:root[data-input="desktop"] .thumb-btn { height: auto; }
+:root[data-input="desktop"] .thumb-lock { background-color: var(--t-ink); box-shadow: none; }
+
+@media (min-width: 650px) {
+    :root[data-input="desktop"] .color-info { flex-direction: row; gap: 18px; }
+    :root[data-input="desktop"] .color-label { width: auto; }
+
+    :root[data-input="desktop"] .upload-btn-wrapper:not([data-message]) .btn-paste-icon {
+        flex: 1 1 0;
+        padding-inline: 12px;
+    }
+
+    :root[data-input="desktop"] .btn-paste-icon .icon-svg { display: none; }
+    :root[data-input="desktop"] .btn-paste-icon #paste-label { all: revert; }
+}
+
+@media (max-width: 420px) {
+    :root[data-input="desktop"] #result-card { gap: 4px; padding-inline: 5px; }
+    :root[data-input="desktop"] .color-label { width: auto; font-size: 0.625rem; }
+    :root[data-input="desktop"] .color-row { gap: 4px; }
+    :root[data-input="desktop"] .color-value { font-size: 0.75rem; }
+    :root[data-input="desktop"] #color-swatch { width: 22px; height: 22px; }
+    :root[data-input="desktop"] .upload-btn-wrapper .btn { padding-inline: 3px; font-size: 0.8125rem; }
+    :root[data-input="desktop"] .upload-btn-wrapper:not([data-message]) .btn-paste-icon {
+        flex-basis: 40px;
+        margin-right: 6px;
+    }
+}

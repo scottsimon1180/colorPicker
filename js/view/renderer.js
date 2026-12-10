@@ -20,7 +20,7 @@
     const { imageCanvas, selectionCanvas } = App.dom;
     const { state } = App;
 
-    const imageCtx = imageCanvas.getContext("2d");
+    const imageCtx = imageCanvas.getContext("2d", { colorSpace: "srgb" });
     const selectionCtx = selectionCanvas.getContext("2d");
 
     /* ===================== Photo layer ===================== */
@@ -28,7 +28,6 @@
     function drawImageLayer() {
         const ctx = imageCtx;
         const { layout, image } = state;
-        const dpr = layout.dpr;
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, imageCanvas.width, imageCanvas.height);
         if (!image) return;
@@ -45,53 +44,55 @@
         const y1 = clamp(Math.ceil((layout.height - o.y) / s), 0, H);
         if (x1 <= x0 || y1 <= y0) return;
 
-        const dx = (o.x + x0 * s) * dpr;
-        const dy = (o.y + y0 * s) * dpr;
-        const dw = (x1 - x0) * s * dpr;
-        const dh = (y1 - y0) * s * dpr;
-        const devicePixelSize = s * dpr;
+        // The bitmap dimensions are rounded individually, so the two scales can differ from DPR.
+        const scaleX = imageCanvas.width / layout.width;
+        const scaleY = imageCanvas.height / layout.height;
+        const dx = (o.x + x0 * s) * scaleX;
+        const dy = (o.y + y0 * s) * scaleY;
+        const dw = (x1 - x0) * s * scaleX;
+        const dh = (y1 - y0) * s * scaleY;
+        const devicePixelSize = s * Math.min(scaleX, scaleY);
 
         if (devicePixelSize >= 1) {
             // Enlarged: hard pixel edges.
             ctx.imageSmoothingEnabled = false;
-            ctx.drawImage(image.canvas, x0, y0, x1 - x0, y1 - y0, dx, dy, dw, dh);
+            ctx.drawImage(image.source, x0, y0, x1 - x0, y1 - y0, dx, dy, dw, dh);
         } else {
             // Reduced: smooth, from the preview when it is detailed enough.
             ctx.imageSmoothingEnabled = true;
             ctx.imageSmoothingQuality = "medium";
             const p = image.preview;
-            if (p && devicePixelSize <= p.scale) {
+            if (p && s * Math.max(scaleX, scaleY) <= Math.min(p.sx, p.sy)) {
                 const pw = p.canvas.width;
                 const ph = p.canvas.height;
                 const sx = Math.min(x0 * p.sx, pw);
                 const sy = Math.min(y0 * p.sy, ph);
                 ctx.drawImage(p.canvas, sx, sy, Math.min((x1 - x0) * p.sx, pw - sx), Math.min((y1 - y0) * p.sy, ph - sy), dx, dy, dw, dh);
             } else {
-                ctx.drawImage(image.canvas, x0, y0, x1 - x0, y1 - y0, dx, dy, dw, dh);
+                ctx.drawImage(image.source, x0, y0, x1 - x0, y1 - y0, dx, dy, dw, dh);
             }
         }
 
-        if (state.gridOn && s >= GRID_MIN_PIXEL_SIZE) drawGrid(o, s, x0, x1, y0, y1);
+        if (state.gridOn && s >= GRID_MIN_PIXEL_SIZE) drawGrid(o, s, x0, x1, y0, y1, scaleX, scaleY);
     }
 
-    function drawGrid(o, s, x0, x1, y0, y1) {
+    function drawGrid(o, s, x0, x1, y0, y1, scaleX, scaleY) {
         const ctx = imageCtx;
-        const dpr = state.layout.dpr;
-        const line = Math.max(1, Math.round(dpr));  // 1 CSS px, snapped to whole device pixels
-        const half = Math.floor(line / 2);
+        const lineX = Math.max(1, Math.round(scaleX));  // 1 CSS px, snapped to whole bitmap pixels
+        const lineY = Math.max(1, Math.round(scaleY));
         const b = App.viewport.visibleImageBounds();
-        const left = Math.round(b.left * dpr);
-        const right = Math.round(b.right * dpr);
-        const top = Math.round(b.top * dpr);
-        const bottom = Math.round(b.bottom * dpr);
+        const left = Math.round(b.left * scaleX);
+        const right = Math.round(b.right * scaleX);
+        const top = Math.round(b.top * scaleY);
+        const bottom = Math.round(b.bottom * scaleY);
 
         // One path, one fill: crossings are not darkened twice.
         ctx.beginPath();
         for (let i = x0; i <= x1; i++) {
-            ctx.rect(Math.round((o.x + i * s) * dpr) - half, top, line, bottom - top);
+            ctx.rect(Math.round((o.x + i * s) * scaleX) - Math.floor(lineX / 2), top, lineX, bottom - top);
         }
         for (let j = y0; j <= y1; j++) {
-            ctx.rect(left, Math.round((o.y + j * s) * dpr) - half, right - left, line);
+            ctx.rect(left, Math.round((o.y + j * s) * scaleY) - Math.floor(lineY / 2), right - left, lineY);
         }
         ctx.fillStyle = GRID_COLOR;
         ctx.fill();
@@ -112,10 +113,22 @@
         ctx.clearRect(0, 0, selectionCanvas.width, selectionCanvas.height);
         if (!hasSelection()) return;
 
-        ctx.setTransform(state.layout.dpr, 0, 0, state.layout.dpr, 0, 0);
+        const { layout, image, lasso } = state;
+        ctx.setTransform(selectionCanvas.width / layout.width, 0, 0, selectionCanvas.height / layout.height, 0, 0);
         const s = App.viewport.pixelSize();
         const o = App.viewport.imageOrigin();
         let box = null;
+        const isLasso = state.mode === MODE_LASSO;
+        const showSelectedPixels = isLasso && s >= GRID_MIN_PIXEL_SIZE;
+        ctx.fillStyle = SELECTION_FILL;
+
+        if (isLasso) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(o.x, o.y, image.width * s, image.height * s);
+            ctx.clip();
+            if (showSelectedPixels) drawLassoPixels(ctx, lasso, o, s, layout);
+        }
 
         ctx.beginPath();
         if (state.mode === MODE_RECT) {
@@ -131,9 +144,7 @@
             traceLasso(ctx, o, s);
         }
         ctx.closePath();
-
-        ctx.fillStyle = SELECTION_FILL;
-        ctx.fill();
+        if (!showSelectedPixels) ctx.fill();
 
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
@@ -165,9 +176,23 @@
                 ctx.strokeRect(hx - hs / 2, hy - hs / 2, hs, hs);
             }
         }
+        if (isLasso) ctx.restore();
     }
 
-    // Trace the same polygon used by the winding test and scanline average, including sparse corners.
+    // At pixel zoom, tint the same source pixels the average reads. The outline still traces the gesture.
+    function drawLassoPixels(ctx, lasso, o, s, layout) {
+        const bounds = App.lasso.pixelBounds(lasso);
+        bounds.left = Math.max(bounds.left, Math.floor(-o.x / s));
+        bounds.right = Math.min(bounds.right, Math.ceil((layout.width - o.x) / s));
+        bounds.top = Math.max(bounds.top, Math.floor(-o.y / s));
+        bounds.bottom = Math.min(bounds.bottom, Math.ceil((layout.height - o.y) / s));
+        ctx.beginPath();
+        App.lasso.forEachSpan(lasso, bounds, (y, start, end) => {
+            ctx.rect(o.x + start * s, o.y + y * s, (end - start) * s, s);
+        });
+        ctx.fill();
+    }
+
     function traceLasso(ctx, o, s) {
         const { lasso } = state;
         ctx.moveTo(o.x + lasso[0].x * s, o.y + lasso[0].y * s);

@@ -6,6 +6,24 @@
     "start_url": "./",
     "scope": "./",
     "display": "standalone",
+    "launch_handler": { "client_mode": "focus-existing" },
+    "file_handlers": [
+        {
+            "action": "./",
+            "launch_type": "single-client",
+            "accept": {
+                "image/png": [".png"],
+                "image/apng": [".apng"],
+                "image/jpeg": [".jpg", ".jpeg", ".jpe", ".jfif"],
+                "image/webp": [".webp"],
+                "image/gif": [".gif"],
+                "image/bmp": [".bmp"],
+                "image/avif": [".avif"],
+                "image/x-icon": [".ico"],
+                "image/svg+xml": [".svg"]
+            }
+        }
+    ],
     "icons": [
         { "src": "images/favicon-16.png", "sizes": "16x16", "type": "image/png", "purpose": "any" },
         { "src": "images/favicon-32.png", "sizes": "32x32", "type": "image/png", "purpose": "any" },

@@ -15,7 +15,7 @@
     const { MODE_PIXEL, MIN_MAX_ZOOM } = App.config;
 
     App.state = Object.seal({
-        // The loaded photo: { width, height, data (RGBA bytes), hasAlpha, canvas, preview }
+        // The loaded photo, with a native-size pixel buffer or on-demand source tiles.
         image: null,
 
         mode: MODE_PIXEL,
@@ -34,7 +34,7 @@
         zoomBtnCenter: { x: 0, y: 0 },
 
         // Selections.
-        reticle: { x: 0, y: 0 },  // crosshair, container coords
+        reticle: { x: 0, y: 0 },  // continuous crosshair drag position, container coords
         marquee: null,            // { x1, y1, x2, y2 } inclusive pixel corners (unordered)
         lasso: [],                // [{ x, y }] image coords
 

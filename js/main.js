@@ -5,7 +5,8 @@
  *   Pixel  (crosshair) — drag anywhere to nudge the crosshair; it reads the pixel under its centre.
  *   Rect   (marquee)   — drag to draw a box; drag inside to move it, near an edge/corner to resize it.
  *   Lasso              — draw a free-form shape; drag inside it to move it.
- * The lock button switches between selecting (locked) and pan / pinch-zoom (unlocked).
+ * On touch layouts, the lock button switches between selecting and pan / pinch-zoom.
+ * On desktop, the mouse wheel zooms and the middle button pans.
  *
  * This file loads last and starts the app: it connects every module's event listeners, adds the
  * page-wide iOS behaviors, and brings the page in line with the saved settings. Loading the other
@@ -14,8 +15,9 @@
 (function (App) {
     "use strict";
 
+    const { DESKTOP } = App.config;
     const { reducedMotion } = App.utils;
-    const { container, appVersion } = App.dom;
+    const { container, appVersion, placeholderText } = App.dom;
 
     /* ===================== Event listeners ===================== */
 
@@ -31,12 +33,16 @@
 
     /* ===================== iOS behaviors ===================== */
 
-    // iOS only shows :active styles when a touch listener exists; this enables the button press states.
-    document.addEventListener("touchstart", () => {}, { passive: true });
+    if (DESKTOP) {
+        placeholderText.textContent = "Click to select photo";
+    } else {
+        // iOS only shows :active styles when a touch listener exists.
+        document.addEventListener("touchstart", () => {}, { passive: true });
 
-    // Block Safari's page-level pinch zoom (it ignores user-scalable=no); the photo has its own zoom.
-    for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
-        document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+        // Block Safari's page-level pinch zoom; the photo has its own zoom.
+        for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
+            document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+        }
     }
 
     /* ===================== Resize and motion ===================== */

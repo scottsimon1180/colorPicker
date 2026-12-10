@@ -1,21 +1,23 @@
 /*
  * iOS Color Picker: selection/reticle.js
  *
- * Pixel mode's crosshair. state.reticle is stored in container coords and moved by relative drag
- * deltas, like a trackpad (input/gestures.js). The CSS ring sits inside the photo box and moves
- * by a transform in the same coordinates.
+ * Pixel mode's crosshair. Touch layouts move an unsnapped point with relative drags.
+ * On desktop, a click or primary-button drag picks a photo pixel directly.
+ * The CSS ring sits at the centre of the part of the selected source pixel that's visible.
  *
- * Exposes App.reticle: reticleActive, clampReticle, centerReticle, positionReticle, updateReticle.
+ * Exposes App.reticle: reticleActive, clampReticle, centerReticle, samplePoint,
+ * pickDesktopPixel, drawPlus, updateReticle.
  */
 (function (App) {
     "use strict";
 
-    const { MODE_PIXEL } = App.config;
+    const { DESKTOP, MODE_PIXEL, DARK_CROSSHAIR_LUMINANCE } = App.config;
     const { clamp, luminance } = App.utils;
     const { crosshair } = App.dom;
     const { state } = App;
+    let desktopPixel = null;
 
-    // The crosshair shows only with a photo, while selecting (locked), in pixel mode.
+    // The desktop stays in selection mode. On touch layouts the lock controls it.
     const reticleActive = () => !!state.image && state.locked && state.mode === MODE_PIXEL;
 
     function clampReticle() {
@@ -31,12 +33,52 @@
         const { reticle } = state;
         reticle.x = (b.left + b.right) / 2;
         reticle.y = (b.top + b.bottom) / 2;
+        if (DESKTOP) pickDesktopPixel(reticle);
     }
 
-    function positionReticle() {
-        const { reticle } = state;
-        crosshair.style.transform =
-            `translate3d(${reticle.x}px, ${reticle.y}px, 0) translate(-50%, -50%)`;
+    function sampleAxis(value, first, end) {
+        // Ignore floating-point noise at exact pixel boundaries. A pixel touching the far edge
+        // of the viewport without crossing it is outside the viewport.
+        const margin = 1e-8;
+        const pixel = clamp(Math.floor(value + margin), Math.floor(first + margin), Math.ceil(end - margin) - 1);
+        return { pixel, center: (Math.max(pixel, first) + Math.min(pixel + 1, end)) / 2 };
+    }
+
+    function samplePoint() {
+        const { reticle, image, layout } = state;
+        const { toImage } = App.viewport;
+        const point = toImage(reticle);
+        const start = toImage({ x: 0, y: 0 });
+        const end = toImage({ x: layout.width, y: layout.height });
+        const x = sampleAxis(point.x, Math.max(0, start.x), Math.min(image.width, end.x));
+        const y = sampleAxis(point.y, Math.max(0, start.y), Math.min(image.height, end.y));
+        return { x: x.pixel, y: y.pixel, center: { x: x.center, y: y.center } };
+    }
+
+    function pickDesktopPixel(point) {
+        Object.assign(state.reticle, point);
+        clampReticle();
+        const { x, y } = samplePoint();
+        desktopPixel = { x, y };
+        App.frameLoop.invalidate("reticle");
+    }
+
+    // Keep the selected pixel through navigation, even when the photo moves it offscreen.
+    function desktopSamplePoint() {
+        const { x, y } = desktopPixel;
+        const { toImage } = App.viewport;
+        const start = toImage({ x: 0, y: 0 });
+        const end = toImage({ x: state.layout.width, y: state.layout.height });
+        const left = Math.max(x, start.x), right = Math.min(x + 1, end.x);
+        const top = Math.max(y, start.y), bottom = Math.min(y + 1, end.y);
+        const center = left < right && top < bottom ? { x: (left + right) / 2, y: (top + bottom) / 2 } : null;
+        return { x, y, center };
+    }
+
+    // The fixed reticle and the mouse pointer share the plus geometry and contrast rule.
+    function drawPlus(element, point, [r, g, b]) {
+        element.classList.toggle("invert-dark", luminance(r, g, b) >= DARK_CROSSHAIR_LUMINANCE);
+        element.style.transform = `translate3d(${point.x}px, ${point.y}px, 0) translate(-50%, -50%)`;
     }
 
     // Positions the crosshair and reads the pixel under it.
@@ -46,22 +88,17 @@
             return;
         }
 
-        const { reticle, image } = state;
-        clampReticle();
-        const u = App.viewport.toImage(reticle);
-        // A point on a pixel boundary can round just below it after reprojecting the view.
-        const roundingMargin = 1e-8;
-        const x = clamp(Math.floor(u.x + roundingMargin), 0, image.width - 1);
-        const y = clamp(Math.floor(u.y + roundingMargin), 0, image.height - 1);
-        const [r, g, b] = App.photo.pixelAt(x, y);
+        if (!DESKTOP) clampReticle();
+        const { x, y, center } = DESKTOP ? desktopSamplePoint() : samplePoint();
+        const rgba = App.photo.pixelAt(x, y);
+        const [r, g, b, a] = rgba;
 
-        crosshair.classList.toggle("invert-dark", luminance(r, g, b) >= 128);
-        positionReticle();
-        crosshair.classList.add("visible");
+        crosshair.classList.toggle("visible", !!center);
+        if (center) drawPlus(crosshair, App.viewport.toContainer(center), rgba);
 
-        if (image.hasAlpha && image.data[(y * image.width + x) * 4 + 3] === 0) App.resultCard.clearDisplay();
+        if (a === 0) App.resultCard.clearDisplay();
         else App.resultCard.showColor(r, g, b);
     }
 
-    App.reticle = Object.freeze({ reticleActive, clampReticle, centerReticle, positionReticle, updateReticle });
+    App.reticle = Object.freeze({ reticleActive, clampReticle, centerReticle, samplePoint, pickDesktopPixel, drawPlus, updateReticle });
 })(window.ColorPicker);

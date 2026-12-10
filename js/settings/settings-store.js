@@ -16,7 +16,7 @@
 (function (App) {
     "use strict";
 
-    const { SETTINGS_KEY, SETTING_CHOICES, LAYOUT_PARTS } = App.config;
+    const { DESKTOP, SETTINGS_KEY, SETTING_CHOICES, LAYOUT_PARTS } = App.config;
     const { themeColorMeta } = App.dom;
 
     function loadSettings() {
@@ -69,6 +69,7 @@
         if (!themeColorMeta) return;
         const color = getComputedStyle(document.documentElement).getPropertyValue("--app-bg").trim();
         if (color) themeColorMeta.content = color;
+        if (DESKTOP) App.frameLoop.invalidate("cursor");
     }
 
     function init() {

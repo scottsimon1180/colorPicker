@@ -1,21 +1,45 @@
 /*
  * iOS Color Picker: selection/lasso.js
  *
- * Lasso mode's shape. state.lasso holds image-coord points clamped to [0, W] × [0, H], recorded
- * every LASSO_POINT_SPACING CSS px. Its fill (view/renderer.js), hit test (pointInLasso) and
- * average (selection/averaging.js) all use the non-zero winding rule: keep them consistent.
+ * Lasso mode's shape. The path follows the recorded pointer positions in image coordinates.
+ * The finished polygon is clipped to the photo. Hit tests and source-pixel spans use the
+ * non-zero winding rule, with half-open edges for points exactly on the boundary.
  *
- * Exposes App.lasso: clampToImage, lassoBounds, crossingX, pointInLasso, addLassoPoint.
+ * Exposes App.lasso: clipToImage, lassoBounds, pixelBounds, forEachSpan, pointInLasso, addLassoPoint.
  */
 (function (App) {
     "use strict";
 
-    const { LASSO_POINT_SPACING } = App.config;
-    const { clamp } = App.utils;
+    const { clamp, snapPixelBoundary } = App.utils;
     const { state } = App;
 
-    function clampToImage(u) {
-        return { x: clamp(u.x, 0, state.image.width), y: clamp(u.y, 0, state.image.height) };
+    // Clip the polygon's segments at each photo edge, keeping their actual intersections.
+    function clipToImage(points) {
+        if (points.length < 3) return [];
+        const { width, height } = state.image;
+        const bounds = lassoBounds(points);
+        if (bounds.minX >= 0 && bounds.maxX <= width && bounds.minY >= 0 && bounds.maxY <= height) return points;
+
+        for (const [axis, edge, direction] of [["x", 0, 1], ["x", width, -1], ["y", 0, 1], ["y", height, -1]]) {
+            if (!points.length) break;
+            const clipped = [];
+            let prev = points[points.length - 1];
+            let prevInside = (prev[axis] - edge) * direction >= 0;
+            for (const point of points) {
+                const inside = (point[axis] - edge) * direction >= 0;
+                if (inside !== prevInside && prev[axis] !== edge && point[axis] !== edge) {
+                    const t = (edge - prev[axis]) / (point[axis] - prev[axis]);
+                    const cross = { x: prev.x + (point.x - prev.x) * t, y: prev.y + (point.y - prev.y) * t };
+                    cross[axis] = edge;
+                    clipped.push(cross);
+                }
+                if (inside) clipped.push(point);
+                prev = point;
+                prevInside = inside;
+            }
+            points = clipped;
+        }
+        return points;
     }
 
     function lassoBounds(points) {
@@ -32,7 +56,79 @@
     // Use the same intersection for hit tests and pixel centres. Dividing first can push
     // an exact boundary just past a centre (e.g. 12.5 * (7 / 25) > 3.5).
     function crossingX(top, bottom, y) {
-        return top.x + (y - top.y) * (bottom.x - top.x) / (bottom.y - top.y);
+        return top.x + (Math.max(top.y, y) - top.y) * (bottom.x - top.x) / (bottom.y - top.y);
+    }
+
+    // The first source pixel with its centre at or after a polygon edge.
+    function firstCenterAt(edge) {
+        return Math.ceil(snapPixelBoundary(edge - 0.5));
+    }
+
+    function pixelBounds(points) {
+        const { minX, maxX, minY, maxY } = lassoBounds(points);
+        const { width, height } = state.image;
+        return {
+            left: clamp(firstCenterAt(minX), 0, width),
+            right: clamp(firstCenterAt(maxX), 0, width),
+            top: clamp(firstCenterAt(minY), 0, height),
+            bottom: clamp(firstCenterAt(maxY), 0, height),
+        };
+    }
+
+    // Emits the half-open intervals of selected source pixels, in row order.
+    function forEachSpan(points, bounds, visit) {
+        const { left, right, top, bottom } = bounds;
+        if (points.length < 3 || left >= right || top >= bottom) return;
+
+        const edges = [];
+        for (let i = 0; i < points.length; i++) {
+            const a = points[i];
+            const b = points[(i + 1) % points.length];
+            const down = a.y < b.y;
+            const start = down ? a : b;
+            const end = down ? b : a;
+            const first = Math.max(top, firstCenterAt(start.y));
+            const last = Math.min(bottom, firstCenterAt(end.y));
+            if (first < last) edges.push({ start, end, first, last, dir: down ? 1 : -1 });
+        }
+        edges.sort((a, b) => a.first - b.first);
+
+        const active = [];
+        const xs = [];
+        const dirs = [];
+        let next = 0;
+        for (let y = top; y < bottom; y++) {
+            while (next < edges.length && edges[next].first <= y) active.push(edges[next++]);
+
+            let count = 0;
+            for (const edge of active) {
+                if (edge.last <= y) continue;
+                active[count] = edge;
+                const x = firstCenterAt(crossingX(edge.start, edge.end, y + 0.5));
+                let j = count++;
+                while (j > 0 && xs[j - 1] > x) {
+                    xs[j] = xs[j - 1];
+                    dirs[j] = dirs[j - 1];
+                    j--;
+                }
+                xs[j] = x;
+                dirs[j] = edge.dir;
+            }
+            active.length = count;
+
+            let winding = 0;
+            let start = 0;
+            for (let i = 0; i < count; i++) {
+                const before = winding;
+                winding += dirs[i];
+                if (before === 0 && winding !== 0) {
+                    start = Math.max(left, xs[i]);
+                } else if (before !== 0 && winding === 0) {
+                    const end = Math.min(right, xs[i]);
+                    if (start < end) visit(y, start, end);
+                }
+            }
+        }
     }
 
     // Non-zero winding test: matches how the lasso's tint is filled on screen.
@@ -43,22 +139,24 @@
         for (let i = 0, n = lasso.length; i < n; i++) {
             const a = lasso[i];
             const b = lasso[(i + 1) % n];
-            if (a.y <= u.y) {
-                if (b.y > u.y && crossingX(a, b, u.y) > u.x) winding++;
-            } else if (b.y <= u.y && crossingX(b, a, u.y) > u.x) {
-                winding--;
+            const down = a.y < b.y;
+            const start = down ? a : b;
+            const end = down ? b : a;
+            if (snapPixelBoundary(u.y - start.y) >= 0 && snapPixelBoundary(u.y - end.y) < 0 &&
+                snapPixelBoundary(crossingX(start, end, u.y) - u.x) > 0) {
+                winding += down ? 1 : -1;
             }
         }
         return winding !== 0;
     }
 
-    // Records the finger at (clientX, clientY) once it is far enough from the last point.
+    // Keep every distinct pointer sample, including short edges and the release position.
     function addLassoPoint(clientX, clientY) {
         const { lasso, layout } = state;
-        const u = clampToImage(App.viewport.toImage({ x: clientX - layout.left, y: clientY - layout.top }));
+        const u = App.viewport.toImage({ x: clientX - layout.left, y: clientY - layout.top });
         const last = lasso[lasso.length - 1];
-        if (Math.hypot(u.x - last.x, u.y - last.y) * App.viewport.pixelSize() >= LASSO_POINT_SPACING) lasso.push(u);
+        if (u.x !== last.x || u.y !== last.y) lasso.push(u);
     }
 
-    App.lasso = Object.freeze({ clampToImage, lassoBounds, crossingX, pointInLasso, addLassoPoint });
+    App.lasso = Object.freeze({ clipToImage, lassoBounds, pixelBounds, forEachSpan, pointInLasso, addLassoPoint });
 })(window.ColorPicker);
