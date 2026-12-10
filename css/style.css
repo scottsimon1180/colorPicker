@@ -1,5 +1,6 @@
 :root {
     color-scheme: light dark;
+    --app-height: 100vh;
 
     /* Light Mode Palette */
     --app-bg: #ffffff;
@@ -23,6 +24,10 @@
     --app-bg-dimmed: #999999;           /* --app-bg under the settings backdrop */
     --separator: rgba(60,60,67,0.18);   /* hairlines between settings rows */
     --row-pressed: #e5e5ea;             /* a settings row while pressed */
+}
+
+@supports (height: 100dvh) {
+    :root { --app-height: 100dvh; }
 }
 
 /* Theme (Settings > Appearance). <html data-theme="light|dark"> forces a palette;
@@ -77,6 +82,7 @@
 html {
     height: 100%;
     background-color: var(--app-bg);
+    overflow: hidden;
     overscroll-behavior: none;          /* no rubber-band bounce of the whole app */
     -webkit-text-size-adjust: 100%;     /* no font inflation in landscape */
 }
@@ -87,14 +93,17 @@ body {
     color: var(--text);
     margin: 0;
     padding:
-        calc(env(safe-area-inset-top, 40px) + 10px)
+        calc(env(safe-area-inset-top, 0px) + 10px)
         max(20px, env(safe-area-inset-right, 0px))
         max(20px, env(safe-area-inset-bottom, 0px))
         max(20px, env(safe-area-inset-left, 0px));
     box-sizing: border-box;
-    height: 100vh;                      /* fallback for iOS < 15.4 */
-    height: 100dvh;
+    /* Keep controls in document flow. Fixed content can receive shifted taps after iOS rotation
+       (WebKit bug 235684). Relative positioning anchors the Settings layer to the app. */
+    position: relative;
+    height: var(--visible-height, var(--app-height));
     overflow: hidden;
+    overflow: clip;
     overscroll-behavior: none;
     display: flex;
     flex-direction: column;
@@ -203,7 +212,8 @@ html.theme-fade .preview-check::after {
 
 button { font: inherit; }
 
-.visually-hidden {
+.visually-hidden,
+.btn-paste-icon #paste-label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -303,19 +313,25 @@ button { font: inherit; }
 #mode-toggle.unlocked .icon-unlock { display: block; }
 
 .canvas-container {
+    --photo-radius: 16px;
     flex: 1;
     min-height: 0;
     width: 100%;
     background-color: var(--box-default);
-    border-radius: 16px;
+    border-radius: var(--photo-radius);
     position: relative;
     touch-action: none;
-    overflow: hidden;
     border: 1px solid var(--border-subtle);
     box-sizing: border-box;
 }
 
 .placeholder-content {
+    border: 0;
+    border-radius: inherit;
+    padding: 0;
+    overflow: hidden;
+    width: 100%;
+    height: 100%;
     position: absolute;
     inset: 0;
     background-color: var(--box-default);
@@ -352,6 +368,7 @@ button { font: inherit; }
     inset: 0;
     width: 100%;
     height: 100%;
+    border-radius: inherit;
     display: block;
     pointer-events: none;
 }
@@ -406,7 +423,19 @@ button { font: inherit; }
 #result-card.active { color: var(--text); box-shadow: 0 4px 15px var(--shadow-subtle); }
 #result-card.active:active { transform: scale(0.98); }
 
-.color-info { display: flex; flex-direction: column; gap: 4px; }
+.color-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    cursor: inherit;
+    text-align: left;
+}
+.placeholder-content:focus-visible { outline: 2px solid var(--primary); outline-offset: -4px; }
+#color-swatch:has(:focus-visible) { outline: 2px solid var(--primary); outline-offset: 3px; }
 .color-row { display: flex; align-items: baseline; gap: 8px; }
 .color-label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; opacity: 0.6; width: 30px; }
 .color-value { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace; font-size: 1.05rem; font-weight: 700; }
@@ -439,17 +468,25 @@ button { font: inherit; }
 /* Paste Photo and Select Photo share the row. A message (js/ui/photo-picker.js sets
    data-message="paste|select" on the row) needs the whole width, so the button showing it
    widens and the other folds away, then both settle back. */
-.upload-btn-wrapper { position: relative; width: 100%; flex-shrink: 0; display: flex; }
+.upload-btn-wrapper {
+    --photo-button-height: 52px;
+    position: relative;
+    width: 100%;
+    flex-shrink: 0;
+    display: flex;
+}
 
 .btn {
     flex: 1 1 0; min-width: 0;
+    height: var(--photo-button-height);
     border: none; color: white; background-color: var(--primary);
-    padding: 16px 12px; border-radius: 14px; font-size: 17px; font-weight: 600;
+    padding: 0 12px; border-radius: 14px; font-size: 17px; font-weight: 600;
     text-align: center; cursor: pointer;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     transition:
         background-color 0.2s,
         flex-grow 0.4s cubic-bezier(0.32, 0.72, 0, 1),
+        flex-basis 0.4s cubic-bezier(0.32, 0.72, 0, 1),
         padding 0.4s cubic-bezier(0.32, 0.72, 0, 1),
         margin 0.4s cubic-bezier(0.32, 0.72, 0, 1),
         opacity 0.2s;
@@ -459,10 +496,15 @@ button { font: inherit; }
 
 .btn-paste { margin-right: 10px; color: var(--gold-ink); background-color: var(--gold); }
 .btn-paste:active { background-color: var(--gold-active); }
+.btn-paste .icon-svg { display: none; }
+
+.btn-paste-icon { flex: 0 1 var(--photo-button-height); padding-inline: 0; }
+.btn-paste-icon .icon-svg { display: block; width: 24px; height: 24px; margin: auto; }
 
 .upload-btn-wrapper[data-message="paste"] .btn:not(.btn-paste),
 .upload-btn-wrapper[data-message="select"] .btn-paste {
     flex-grow: 0;
+    flex-basis: 0;
     padding-left: 0;
     padding-right: 0;
     margin-right: 0;
@@ -470,6 +512,7 @@ button { font: inherit; }
     visibility: hidden;
     transition:
         flex-grow 0.4s cubic-bezier(0.32, 0.72, 0, 1),
+        flex-basis 0.4s cubic-bezier(0.32, 0.72, 0, 1),
         padding 0.4s cubic-bezier(0.32, 0.72, 0, 1),
         margin 0.4s cubic-bezier(0.32, 0.72, 0, 1),
         opacity 0.15s, visibility 0s linear 0.4s;
@@ -480,7 +523,19 @@ button { font: inherit; }
 /* The message is revealed as its button widens, not cut short with an ellipsis. */
 .upload-btn-wrapper[data-message] .btn { text-overflow: clip; }
 
-/* Crosshair: a fixed overlay positioned by js/selection/reticle.js (centred via translate(-50%, -50%)). */
+/* Keep room for the photo when browser chrome takes up much of a short screen. */
+@media (max-height: 420px) {
+    body { gap: 10px; }
+    .placeholder-content { gap: 6px; }
+    .placeholder-content svg { width: 32px; height: 32px; }
+    #zoom-out-btn { bottom: 4px; left: 6px; }
+    #zoom-out-btn svg { width: 24px; height: 24px; }
+    #result-card { height: 68px; padding-block: 8px; }
+    #color-swatch { width: 40px; height: 40px; }
+    .btn { padding-block: 12px; }
+}
+
+/* The crosshair moves with the photo box and can extend over its border. */
 #crosshair {
     --circle-size: 45px;
     --circle-stroke: 6px;
@@ -488,7 +543,7 @@ button { font: inherit; }
     --cross-stroke: 1px;
     --cross-color: #ffffff;
 
-    display: none; position: fixed; top: 0; left: 0;
+    display: none; position: absolute; top: 0; left: 0;
     width: var(--circle-size); height: var(--circle-size);
     pointer-events: none; z-index: 100;
     will-change: transform;
@@ -519,8 +574,10 @@ button { font: inherit; }
    The sheet hugs its content and scrolls once it reaches the top. */
 
 .settings-layer {
-    position: fixed;
+    position: absolute;
     inset: 0;
+    overflow: hidden;
+    overflow: clip;
     z-index: 150;                       /* over the crosshair (100), under .status-band (200) */
     visibility: hidden;
     transition: visibility 0s linear 0.5s;  /* stays visible while the sheet slides away */
@@ -541,8 +598,8 @@ button { font: inherit; }
 
 .settings-sheet {
     position: absolute;
-    left: 0;
-    right: 0;
+    left: env(safe-area-inset-left, 0px);
+    right: env(safe-area-inset-right, 0px);
     bottom: 0;
     margin: 0 auto;
     max-width: 560px;
@@ -555,6 +612,7 @@ button { font: inherit; }
     border-radius: 20px 20px 0 0;
     box-shadow: 0 -4px 24px var(--shadow-subtle);
     outline: none;
+    touch-action: none;
     transform: translateY(100%);
     transition: transform 0.5s cubic-bezier(0.32, 0.72, 0, 1);
 }
@@ -577,7 +635,7 @@ button { font: inherit; }
 .settings-layer.dragging .settings-sheet,
 .settings-layer.dragging .settings-backdrop { transition: none; }
 
-/* Grabber + title bar: drag it down to dismiss. */
+/* Grabber + title bar. */
 .settings-header {
     position: relative;
     flex-shrink: 0;
@@ -586,7 +644,6 @@ button { font: inherit; }
     align-items: center;
     min-height: 44px;
     padding: 14px 20px 4px;
-    touch-action: none;
     transition: box-shadow 0.2s;
 }
 
@@ -694,6 +751,7 @@ button { font: inherit; }
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
+    touch-action: none;                  /* the sheet hands off from scrolling to dismissal */
     padding: 10px 20px max(24px, env(safe-area-inset-bottom, 0px));
     background-color: var(--sheet-bg);
     outline: none;
@@ -766,8 +824,7 @@ button { font: inherit; }
 
 /* An action row, such as Reset Layout. */
 .settings-row-action { color: var(--primary); }
-.settings-row-action:disabled { color: var(--placeholder); cursor: default; }
-.settings-row-action:disabled:active { background-color: transparent; }
+.settings-row-action:disabled { color: var(--placeholder); pointer-events: none; }
 
 /* iOS-style icon tile. Interface Layout: three stacked bars (toolbar, photo, values). */
 .row-icon {
@@ -926,7 +983,7 @@ button { font: inherit; }
     .layout-preview-group { padding: 22px 28px; }
 }
 
-/* The reorder list. Rows are dragged anywhere on the row; the grip only marks it. */
+/* The reorder list. Grips handle reordering; the rest of each row can scroll or pull the sheet. */
 .layout-group { overflow: visible; }    /* lets a lifted row's shadow spill out */
 .layout-list { list-style: none; margin: 0; padding: 0; }
 
@@ -939,9 +996,7 @@ button { font: inherit; }
     padding: 0 16px;
     border-radius: 12px;
     font-size: 17px;
-    cursor: grab;
     outline: none;
-    touch-action: none;
     transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s, background-color 0.25s;
     -webkit-tap-highlight-color: transparent;
 }
@@ -977,15 +1032,21 @@ button { font: inherit; }
 .layout-label { flex: 1; }
 
 .layout-grip {
+    position: relative;
     width: 18px;
     height: 11px;
     flex-shrink: 0;
+    cursor: grab;
     opacity: 0.7;
     background:
         linear-gradient(var(--placeholder), var(--placeholder)) 0 0 / 100% 1.5px no-repeat,
         linear-gradient(var(--placeholder), var(--placeholder)) 0 4.75px / 100% 1.5px no-repeat,
         linear-gradient(var(--placeholder), var(--placeholder)) 0 9.5px / 100% 1.5px no-repeat;
 }
+
+/* Expand the grip's hit area to 44px square without changing the visible bars. */
+.layout-grip::after { content: ''; position: absolute; inset: -16.5px -13px; }
+.layout-row.lifted .layout-grip { cursor: grabbing; }
 
 /* Each row's tile: a small drawing of its part of the app. */
 .layout-tile {
@@ -1228,9 +1289,13 @@ button { font: inherit; }
     background-color: #007AFF;
 }
 
-.thumb-btn::before { background-color: var(--t-gold); }
+.thumb-btn::before { flex: 0 0 8px; background-color: var(--t-gold); }
 
 @media (prefers-reduced-motion: reduce) {
+    .settings-title, .settings-back, .layout-row,
+    .layout-preview .thumb-bar, .layout-preview .thumb-canvas, .layout-preview .thumb-card {
+        transition: none;
+    }
     .btn,
     .upload-btn-wrapper[data-message="paste"] .btn:not(.btn-paste),
     .upload-btn-wrapper[data-message="select"] .btn-paste { transition: background-color 0.2s, opacity 0.2s; }
