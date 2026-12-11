@@ -52,6 +52,7 @@
         pasteBtn: $("pasteBtn"),
         pasteLabel: $("paste-label"),
         selectBtn: $("btnText"),
+        selectLabel: $("select-label"),
         fileInput: $("imageLoader"),
         photoStatus: $("photo-status"),
 

@@ -30,11 +30,19 @@
         ZOOM_RESET_MS: 250,
         WHEEL_ZOOM_SPEED: 0.005,
         DESKTOP_WHEEL_ZOOM_SPEED: 0.0025,
-        DESKTOP_WHEEL_ZOOM_MS: 55,     // time constant for easing desktop wheel input
+        DESKTOP_PINCH_ZOOM_SPEED: 0.01, // touchpad pinch (a ctrl+wheel with small deltas), so the photo follows the fingers
+        DESKTOP_WHEEL_ZOOM_MS: 65,     // time constant for easing desktop wheel input
+        DESKTOP_FREE_PAN_ZOOM: 2,      // desktop panning past the frame is fully free from this zoom
 
         /* ----- Selections ----- */
 
-        DARK_CROSSHAIR_LUMINANCE: 128,  // use the dark plus on backgrounds at or above this brightness
+        DARK_CROSSHAIR_LUMINANCE: 0.179, // relative luminance (0-1) above which a black plus stands out more than white
+        RETICLE_SIZE: 45,              // the crosshair ring's diameter, CSS px (--circle-size in style.css)…
+        RETICLE_BAND: 6,               // …its rainbow's width (--ring-band)…
+        RETICLE_FRAME_GAP: 1,          // …and the space it leaves around a framed pixel
+        RETICLE_FRAME_RADIUS: 6,       // corner radius once the ring has become a pixel frame
+        RETICLE_MORPH_FROM: 12,        // the ring starts turning into a frame at this pixel size (CSS px)
+        RETICLE_PLUS_MIN_OPACITY: 1,   // how far the plus fades as the ring becomes a frame (1: not at all)
         HANDLE_HIT_RADIUS: 15,         // CSS px around a marquee edge that grabs it for resizing
         HANDLE_SIZE: 8,                // CSS px
         PIXEL_BOUNDARY_EPSILON: 1e-8, // source-pixel tolerance for coordinate round-off
@@ -66,6 +74,7 @@
         SETTINGS_KEY: "iosColorPicker.settings",
         SETTING_CHOICES: Object.freeze({
             theme: Object.freeze(["auto", "light", "dark"]),
+            canvas: Object.freeze(["checkerboard", "solid"]),   // the photo box backdrop (desktop only)
         }),
         LAYOUT_PARTS: Object.freeze(["toolbar", "photo", "values"]),   // the default order, top to bottom
         SHEET_SWIPE_SLOP: 8,           // movement in CSS px allowed while a press is still a tap

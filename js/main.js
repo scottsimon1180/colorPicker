@@ -34,7 +34,7 @@
     /* ===================== iOS behaviors ===================== */
 
     if (DESKTOP) {
-        placeholderText.textContent = "Click to select photo";
+        placeholderText.textContent = "Select photo or drop an image";
     } else {
         // iOS only shows :active styles when a touch listener exists.
         document.addEventListener("touchstart", () => {}, { passive: true });

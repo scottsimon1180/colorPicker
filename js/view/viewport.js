@@ -5,7 +5,8 @@
  * the fit / zoom / pan maths, and converting between container and image coordinates.
  *
  * The view: pixelSize() = fitScale * zoom (CSS px per photo pixel). panX / panY offset the photo's
- * centre from the container's centre, and clampPan() keeps the photo covering the view.
+ * centre from the container's centre. clampPan() keeps the photo covering the view on touch layouts
+ * and lets a zoomed-in desktop photo pan past the frame.
  *
  * Exposes App.viewport: pixelSize, imageOrigin, toImage, toContainer, visibleImageBounds,
  * measureOrigin, updateFit, clampPan, zoomAbout, clearResizeAnchor, handleResize.
@@ -13,7 +14,7 @@
 (function (App) {
     "use strict";
 
-    const { DESKTOP, MIN_MAX_ZOOM, MAX_PIXEL_SIZE } = App.config;
+    const { DESKTOP, DESKTOP_FREE_PAN_ZOOM, MIN_MAX_ZOOM, MAX_PIXEL_SIZE } = App.config;
     const { clamp, sizeCanvas } = App.utils;
     const { imageCanvas, selectionCanvas, zoomOutBtn } = App.dom;
     const { state } = App;
@@ -79,11 +80,22 @@
         state.zoom = clamp(state.zoom, 1, state.maxZoom);
     }
 
+    // Touch layouts keep the photo covering the view. On desktop, once zoomed in, the photo can be
+    // panned past the frame until any point of it, corners included, reaches the view's centre. The
+    // allowance grows over the first doubling of zoom (DESKTOP_FREE_PAN_ZOOM), so a zoom-out eases back
+    // to the centred fit instead of jumping, and zooming in about any photo point is never pushed away.
     function clampPan() {
         const s = pixelSize();
         const { layout, image } = state;
-        const maxX = Math.max(0, (image.width * s - layout.width) / 2);
-        const maxY = Math.max(0, (image.height * s - layout.height) / 2);
+        const w = image.width * s;
+        const h = image.height * s;
+        let maxX = Math.max(0, (w - layout.width) / 2);
+        let maxY = Math.max(0, (h - layout.height) / 2);
+        if (DESKTOP) {
+            const free = clamp((state.zoom - 1) / (DESKTOP_FREE_PAN_ZOOM - 1), 0, 1);
+            maxX = Math.max(maxX, (w / 2) * free);
+            maxY = Math.max(maxY, (h / 2) * free);
+        }
         state.panX = clamp(state.panX, -maxX, maxX);
         state.panY = clamp(state.panY, -maxY, maxY);
     }

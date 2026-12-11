@@ -13,6 +13,7 @@
     --text: #1c1c1e;
     --box-default: #f2f2f7;
     --box-active: #fcfcfd;
+    --checker: #e0e0e5;                 /* the second square of the photo box's checkerboard (desktop) */
     --content-default: #85858b;
     --content-active: #e5e5e7;
     --placeholder: #8e8e93;
@@ -41,6 +42,7 @@
         --text: #f2f2f7;
         --box-default: #1c1c1e;
         --box-active: #2c2c2e;
+    --checker: #2e2e31;
         --content-default: #8e8e93;
         --content-active: #d1d1d6;
         --gold: #ffcc1a;
@@ -64,6 +66,7 @@
     --text: #f2f2f7;
     --box-default: #1c1c1e;
     --box-active: #2c2c2e;
+    --checker: #2e2e31;
     --content-default: #8e8e93;
     --content-active: #d1d1d6;
     --gold: #ffcc1a;
@@ -308,6 +311,9 @@ button { font: inherit; }
 
 /* Specific Interaction States */
 #mode-toggle { color: var(--text); }
+
+/* Photo Background is a desktop setting (css/desktop.css shows it). */
+.canvas-settings-section { display: none; }
 #mode-toggle .icon-unlock { display: none; }
 #mode-toggle.unlocked .icon-lock { display: none; }
 #mode-toggle.unlocked .icon-unlock { display: block; }
@@ -361,6 +367,36 @@ button { font: inherit; }
 
 .placeholder-content.pressed svg { transform: scale(0.96); }
 .placeholder-text { font-weight: 500; font-size: 1.05rem; pointer-events: none; }
+
+.photo-drop-overlay {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 110;                       /* above the reticle, below Settings */
+    pointer-events: none;
+    border-radius: inherit;
+    outline: 2px dashed var(--primary);
+    outline-offset: -8px;
+    background-color: var(--box-default);
+    background-color: color-mix(in srgb, var(--box-default) 84%, transparent);
+    place-items: center;
+    padding: 12px;
+    text-align: center;
+}
+
+.canvas-container.is-file-drag .photo-drop-overlay { display: grid; }
+.canvas-container.is-file-drag .placeholder-content > *,
+.canvas-container.is-file-drag .crosshair-plus { opacity: 0; }
+
+.photo-drop-overlay span {
+    padding: 8px 14px;
+    border-radius: 999px;
+    background-color: var(--card);
+    color: var(--text);
+    box-shadow: 0 0 0 1px var(--border-subtle), 0 2px 8px var(--shadow-subtle);
+    font-size: 0.9375rem;
+    font-weight: 600;
+}
 
 /* Rendering layers: both canvases fill the container and are drawn at device resolution. */
 #imageCanvas, #selectionCanvas {
@@ -496,7 +532,8 @@ button { font: inherit; }
 
 .btn-paste { margin-right: 10px; color: var(--gold-ink); background-color: var(--gold); }
 .btn-paste:active { background-color: var(--gold-active); }
-.btn-paste .icon-svg { display: none; }
+.btn-paste .icon-svg,
+.btn-select .icon-svg { display: none; }
 
 .btn-paste-icon { flex: 0 1 var(--photo-button-height); padding-inline: 0; }
 .btn-paste-icon .icon-svg { display: block; width: 24px; height: 24px; margin: auto; color: white; }
@@ -551,27 +588,54 @@ button { font: inherit; }
 .crosshair-plus.invert-dark { --cross-color: var(--cross-dark-color); }
 
 .crosshair-plus::before, .crosshair-plus::after {
-    content: ''; position: absolute; top: 50%; left: 50%;
+    content: ''; position: absolute; top: 50%; left: 50%; box-sizing: border-box;
     background-color: var(--cross-color); transform: translate(-50%, -50%);
-    transition: background-color 0.15s ease-out; box-shadow: var(--cross-shadow);
+    transition: background-color 0.15s ease-out, border-color 0.15s ease-out, filter 0.15s ease-out;
+    box-shadow: var(--cross-shadow);
 }
 .crosshair-plus::before { width: var(--cross-size); height: var(--cross-stroke); }
 .crosshair-plus::after { width: var(--cross-stroke); height: var(--cross-size); }
 
-/* The ring can extend over the photo box border. */
+/* The crosshair: a 6px rainbow ring with a soft drop shadow
+   around a plus with an open centre that leaves the sampled pixel uncovered. Its ticks are
+   drawn as borders, so the gap stays clear, with a soft opposite-tone edge that follows invert-dark.
+   As a pixel grows toward the ring's hole, updateReticle() (js/selection/reticle.js) morphs the
+   circle into a rounded frame just outside the pixel and fades the plus: it sets --ring-width,
+   --ring-height and --ring-radius (px) and --plus-opacity. The defaults are the circle.
+   The ring can extend over the photo box border. */
 #crosshair {
     --circle-size: 45px;
-    --circle-stroke: 6px;
-    width: var(--circle-size); height: var(--circle-size);
+    --ring-band: 6px;                     /* the rainbow's width (RETICLE_BAND in config.js) */
+    --cross-size: 13px;
+    --cross-stroke: 1.5px;
+    --cross-gap: 4px;
+    --cross-shadow: none;
+    --cross-halo: rgba(0, 0, 0, 0.6);
+    width: var(--ring-width, var(--circle-size));
+    height: var(--ring-height, var(--circle-size));
 }
+#crosshair.invert-dark { --cross-halo: rgba(255, 255, 255, 0.7); }
+
+#crosshair::before, #crosshair::after {
+    background-color: transparent;
+    border: 0 solid var(--cross-color);
+    filter: drop-shadow(0 0 1px var(--cross-halo));
+    opacity: var(--plus-opacity, 1);
+}
+#crosshair::before { border-inline-width: calc((var(--cross-size) - var(--cross-gap)) / 2); }
+#crosshair::after { border-block-width: calc((var(--cross-size) - var(--cross-gap)) / 2); }
 
 #crosshair.visible { display: block; }
 
+/* The rainbow fills the padding; the mask cuts out the middle. */
 .crosshair-ring {
-    position: absolute; inset: 0; border-radius: 50%;
+    position: absolute; inset: 0; box-sizing: border-box;
+    border-radius: var(--ring-radius, calc(var(--circle-size) / 2));
+    padding: var(--ring-band);
     background: conic-gradient(#ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000);
-    -webkit-mask: radial-gradient(circle closest-side, transparent calc(100% - var(--circle-stroke) - 0.5px), black calc(100% - var(--circle-stroke) + 0.5px));
-    mask: radial-gradient(circle closest-side, transparent calc(100% - var(--circle-stroke) - 0.5px), black calc(100% - var(--circle-stroke) + 0.5px));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
     filter: drop-shadow(0 2px 4px rgba(0,0,0,0.4));
 }
 
@@ -1165,6 +1229,7 @@ button { font: inherit; }
 .thumb-current {
     --t-bg: var(--app-bg);
     --t-box: var(--box-default);
+    --t-checker: var(--checker);
     --t-card: var(--card);
     --t-line: var(--border-subtle);
     --t-ink: var(--placeholder);
@@ -1175,6 +1240,7 @@ button { font: inherit; }
 .thumb-light {
     --t-bg: #ffffff;
     --t-box: #f2f2f7;
+    --t-checker: #e0e0e5;
     --t-card: #ffffff;
     --t-line: rgba(0,0,0,0.1);
     --t-ink: #aeaeb2;
@@ -1185,6 +1251,7 @@ button { font: inherit; }
 .thumb-dark {
     --t-bg: #000000;
     --t-box: #1c1c1e;
+    --t-checker: #2e2e31;
     --t-card: #1c1c1e;
     --t-line: rgba(255,255,255,0.12);
     --t-ink: #636366;

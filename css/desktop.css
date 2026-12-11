@@ -1,20 +1,32 @@
-/* Desktop windows keep the toolbar and canvas full-width, with two areas in the bottom row. */
-:root[data-input="desktop"] body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(128px, 37vw, 320px);
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    padding: clamp(10px, 2vw, 24px);
-    gap: 10px;
-}
-
-:root[data-input="desktop"] .toolbar { grid-area: 1 / 1 / 2 / -1; }
-:root[data-input="desktop"] .canvas-container { grid-area: 2 / 1 / 3 / -1; }
-:root[data-input="desktop"] #result-card { grid-area: 3 / 1; }
-:root[data-input="desktop"] .upload-btn-wrapper { grid-area: 3 / 2; }
+/* Desktop windows (<html data-input="desktop">, set by the <head> script).
+   640px and wider: the photo on the left, and a control column on the right whose top and bottom
+   line up with the photo's: the toolbar, the color card, then Open Photo and Paste Photo. The card is a paint
+   chip there: the color fills its top as one field (the swatch, still the color input) over a strip
+   with the values (the copy button).
+   Narrower: the toolbar and photo full-width, over one row with the values and the photo buttons. */
 
 :root[data-input="desktop"] #mode-toggle,
 :root[data-input="desktop"] .layout-settings-section,
 :root[data-input="desktop"] .settings-body[data-page="layout"] { display: none; }
+
+:root[data-input="desktop"] #grid-toggle { justify-self: start; }
+
+/* Photo Background (Settings; data-canvas="solid" turns it off): a checkerboard behind the photo,
+   showing through its transparent pixels and the box around it, in either theme. The --checker
+   squares sit over the box's own --box-default, which stays its background-color: that is the
+   backdrop the plus signs judge contrast by (drawPlus), and both squares fall on the same side of
+   it in each theme. The empty box's placeholder lets the squares through until pressed. */
+:root[data-input="desktop"] .canvas-settings-section { display: block; }
+
+:root[data-input="desktop"]:not([data-canvas="solid"]) .canvas-container {
+    background-image: repeating-conic-gradient(var(--checker) 0 25%, transparent 0 50%);
+    background-size: 20px 20px;         /* 10px squares */
+}
+:root[data-input="desktop"]:not([data-canvas="solid"]) .placeholder-content:not(.pressed) {
+    background-color: transparent;
+}
+
+:root[data-input="desktop"] .placeholder-text { color: var(--text); }
 
 :root[data-input="desktop"] .canvas-container:has(#imageCanvas.loaded):not(.is-panning) {
     cursor: var(--photo-cursor, crosshair);
@@ -37,10 +49,10 @@
 :root[data-input="desktop"] #result-card {
     height: auto;
     min-width: 0;
-    justify-content: flex-start;
-    gap: 12px;
-    padding: 5px 12px;
 }
+
+/* Only a shown color copies. The swatch's color input keeps its own pointer. */
+:root[data-input="desktop"] #result-card:not(.active) { cursor: default; }
 
 :root[data-input="desktop"] .color-info,
 :root[data-input="desktop"] .color-row { min-width: 0; }
@@ -51,19 +63,46 @@
     text-overflow: ellipsis;
 }
 
-:root[data-input="desktop"] #color-swatch { width: 32px; height: 32px; }
-
 :root[data-input="desktop"] .upload-btn-wrapper { --photo-button-height: 52px; }
 
 :root[data-input="desktop"] .upload-btn-wrapper .btn { padding: 0 8px; font-size: 0.9375rem; }
-:root[data-input="desktop"] .upload-btn-wrapper:not([data-message]) .btn { transition: background-color 0.2s; }
-:root[data-input="desktop"] .upload-btn-wrapper:not([data-message]) .btn-paste-icon {
-    flex-basis: clamp(40px, 10vw, 52px);
-    margin-right: 6px;
+:root[data-input="desktop"] .btn-paste { flex: 1 1 0; margin: 0 0 0 10px; }
+:root[data-input="desktop"] .upload-btn-wrapper .btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: normal;
+    transition: background-color 0.2s;
 }
-:root[data-input="desktop"] .upload-btn-wrapper[data-message] .btn { white-space: normal; }
+:root[data-input="desktop"] .upload-btn-wrapper .icon-svg {
+    display: block;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    color: inherit;
+}
+:root[data-input="desktop"] .btn-paste-icon #paste-label { all: revert; }
 
-/* The Appearance previews reflect this layout even when a mobile order is saved. */
+:root[data-input="desktop"] #photo-status {
+    position: absolute;
+    inset: auto 0 calc(100% + 6px);
+    z-index: 1;
+    margin: 0;
+    pointer-events: none;
+}
+
+:root[data-input="desktop"] #photo-status:not(:empty) {
+    padding: 8px;
+    border-radius: 10px;
+    background-color: var(--card);
+    box-shadow: 0 0 0 1px var(--border-subtle), 0 2px 8px var(--shadow-subtle);
+    font-size: 0.875rem;
+    text-align: center;
+}
+
+/* The Appearance previews show the desktop layout, even when a mobile order is saved. */
 :root[data-input="desktop"] .preview-thumb {
     width: clamp(64px, 22vw, 124px);
     height: auto;
@@ -71,33 +110,170 @@
     border-radius: 7px;
 }
 
-:root[data-input="desktop"] .thumb-screen {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 44%;
-    grid-template-rows: 6px minmax(0, 1fr) 10px;
-    padding: 4px;
-}
-
-:root[data-input="desktop"] .thumb-bar { grid-area: 1 / 1 / 2 / -1; }
-:root[data-input="desktop"] .thumb-canvas { grid-area: 2 / 1 / 3 / -1; }
-:root[data-input="desktop"] .thumb-card { grid-area: 3 / 1; }
-:root[data-input="desktop"] .thumb-btn { grid-area: 3 / 2; }
+:root[data-input="desktop"] .thumb-screen { display: grid; padding: 4px; }
 :root[data-input="desktop"] .thumb-card,
 :root[data-input="desktop"] .thumb-btn { height: auto; }
+:root[data-input="desktop"] .thumb-btn { flex-direction: row-reverse; }
 :root[data-input="desktop"] .thumb-lock { background-color: var(--t-ink); box-shadow: none; }
 
-@media (min-width: 650px) {
-    :root[data-input="desktop"] .color-info { flex-direction: row; gap: 18px; }
-    :root[data-input="desktop"] .color-label { width: auto; }
+/* Every miniature shows the current Photo Background, except the two that preview each choice. */
+:root[data-input="desktop"]:not([data-canvas="solid"]) .thumb-canvas,
+:root[data-input="desktop"] .thumb-checker .thumb-canvas {
+    background-image: repeating-conic-gradient(var(--t-checker) 0 25%, transparent 0 50%);
+    background-size: 6px 6px;
+}
+:root[data-input="desktop"] .thumb-solid .thumb-canvas { background-image: none; }
 
-    :root[data-input="desktop"] .upload-btn-wrapper:not([data-message]) .btn-paste-icon {
-        flex: 1 1 0;
-        margin-right: 10px;
-        padding-inline: 12px;
+
+/* ============ Two columns: the photo, then the controls ============ */
+
+@media (min-width: 640px) {
+    :root[data-input="desktop"] body {
+        --edge: clamp(10px, 2vw, 24px);
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) clamp(248px, 22vw + 60px, 340px);
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        padding: var(--edge);
+        gap: 12px var(--edge);
     }
 
-    :root[data-input="desktop"] .btn-paste-icon .icon-svg { display: none; }
-    :root[data-input="desktop"] .btn-paste-icon #paste-label { all: revert; }
+    :root[data-input="desktop"] .canvas-container { grid-area: 1 / 1 / -1 / 2; }
+    :root[data-input="desktop"] .toolbar { grid-area: 1 / 2; }
+    :root[data-input="desktop"] #result-card { grid-area: 2 / 2; }
+    :root[data-input="desktop"] .upload-btn-wrapper { grid-area: 3 / 2; }
+
+    /* The mode switcher spans the column between the grid toggle and Settings, so all three rows
+       share its width. Equal sides keep it centred. */
+    :root[data-input="desktop"] .toolbar {
+        grid-template-columns: 24px minmax(0, 1fr) 24px;
+        column-gap: 18px;
+    }
+    :root[data-input="desktop"] .mode-group { justify-self: stretch; }
+    :root[data-input="desktop"] .mode-btn { flex: 1 1 0; min-width: 0; }
+
+    /* The paint chip */
+    :root[data-input="desktop"] #result-card {
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
+        min-height: 0;
+        padding: 0;
+        gap: 0;
+    }
+
+    :root[data-input="desktop"] #result-card.active:active { transform: none; }
+
+    :root[data-input="desktop"] #color-swatch {
+        order: -1;                      /* the field above the values; focus still goes values first */
+        flex: 1 1 0;
+        width: auto;
+        height: auto;
+        min-height: 0;
+        border: 0;
+        border-radius: 15px 15px 0 0;   /* the card's 16px, inside its 1px border */
+        box-shadow: inset 0 -1px 0 var(--border-subtle);
+    }
+
+    /* With no color, the field is an empty well, like the photo box before a photo. */
+    :root[data-input="desktop"] #result-card:not(.active) #color-swatch {
+        background-image: linear-gradient(color-mix(in srgb, var(--text) 5%, transparent),
+                                          color-mix(in srgb, var(--text) 5%, transparent));
+    }
+
+    :root[data-input="desktop"] #color-swatch:has(:focus-visible) { outline-offset: -5px; border-radius: 15px 15px 0 0; }
+
+    :root[data-input="desktop"] .color-info {
+        flex: none;
+        gap: 6px;
+        padding: 14px 16px 16px;
+        border-radius: 0 0 15px 15px;
+        transition: background-color 0.15s;
+    }
+
+    :root[data-input="desktop"] #result-card.active .color-info:hover {
+        background-color: color-mix(in srgb, var(--text) 4%, transparent);
+    }
+    :root[data-input="desktop"] #result-card.active .color-info:active { background-color: var(--row-pressed); }
+    :root[data-input="desktop"] .color-info:focus-visible { outline: 2px solid var(--primary); outline-offset: -4px; }
+
+    :root[data-input="desktop"] .color-row { gap: 10px; }
+    :root[data-input="desktop"] .color-label { width: 32px; flex-shrink: 0; }
+    :root[data-input="desktop"] #hexValue { font-size: 1.375rem; line-height: 1.2; }   /* the value a click copies */
+
+    /* Previews */
+    :root[data-input="desktop"] .thumb-screen {
+        grid-template-columns: minmax(0, 1fr) 36%;
+        grid-template-rows: 6px minmax(0, 1fr) 8px;
+        column-gap: 4px;
+    }
+
+    :root[data-input="desktop"] .thumb-canvas { grid-area: 1 / 1 / -1 / 2; }
+    :root[data-input="desktop"] .thumb-bar { grid-area: 1 / 2; gap: 3px; }
+    :root[data-input="desktop"] .thumb-card { grid-area: 2 / 2; }
+    :root[data-input="desktop"] .thumb-btn { grid-area: 3 / 2; }
+
+    :root[data-input="desktop"] .thumb-seg { flex: 1; width: auto; }
+
+    :root[data-input="desktop"] .thumb-card {
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 0;
+    }
+    :root[data-input="desktop"] .thumb-swatch {
+        order: -1;
+        align-self: stretch;
+        flex: 1;
+        width: auto;
+        height: auto;
+        border-radius: 3px 3px 0 0;
+    }
+    :root[data-input="desktop"] .thumb-text { margin: 3px; }
+
+    :root[data-input="desktop"] .thumb-btn::before { flex: 1; }
+}
+
+
+/* ============ One column: toolbar, photo, then values beside the photo buttons ============ */
+
+@media (max-width: 639.98px) {
+    :root[data-input="desktop"] body {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) clamp(128px, 37vw, 320px);
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        padding: clamp(10px, 2vw, 24px);
+        gap: 10px;
+    }
+
+    :root[data-input="desktop"] .toolbar { grid-area: 1 / 1 / 2 / -1; }
+    :root[data-input="desktop"] .canvas-container { grid-area: 2 / 1 / 3 / -1; }
+    :root[data-input="desktop"] #result-card { grid-area: 3 / 1; }
+    :root[data-input="desktop"] .upload-btn-wrapper { grid-area: 3 / 2; }
+
+    :root[data-input="desktop"] #result-card {
+        justify-content: flex-start;
+        gap: 12px;
+        padding: 5px 12px;
+    }
+
+    :root[data-input="desktop"] #color-swatch { width: 32px; height: 32px; }
+
+    :root[data-input="desktop"] .upload-btn-wrapper .btn {
+        flex-direction: column;
+        gap: 2px;
+        line-height: 1;
+    }
+
+    :root[data-input="desktop"] .btn-paste { margin-left: 6px; }
+
+    :root[data-input="desktop"] .thumb-screen {
+        grid-template-columns: minmax(0, 1fr) 44%;
+        grid-template-rows: 6px minmax(0, 1fr) 10px;
+    }
+
+    :root[data-input="desktop"] .thumb-bar { grid-area: 1 / 1 / 2 / -1; }
+    :root[data-input="desktop"] .thumb-canvas { grid-area: 2 / 1 / 3 / -1; }
+    :root[data-input="desktop"] .thumb-card { grid-area: 3 / 1; }
+    :root[data-input="desktop"] .thumb-btn { grid-area: 3 / 2; }
 }
 
 @media (max-width: 420px) {

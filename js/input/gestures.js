@@ -16,8 +16,8 @@
     "use strict";
 
     const {
-        DESKTOP, WHEEL_ZOOM_SPEED, DESKTOP_WHEEL_ZOOM_SPEED, DESKTOP_WHEEL_ZOOM_MS,
-        MODE_PIXEL, MODE_RECT,
+        DESKTOP, WHEEL_ZOOM_SPEED, DESKTOP_WHEEL_ZOOM_SPEED, DESKTOP_PINCH_ZOOM_SPEED, DESKTOP_WHEEL_ZOOM_MS,
+        MODE_PIXEL, MODE_RECT, MODE_LASSO,
     } = App.config;
     const { clamp, reducedMotion } = App.utils;
     const { container, crosshair, selectionPointer, zoomOutBtn } = App.dom;
@@ -26,7 +26,8 @@
     let mousePosition = null;
     let shownCursor = "";
 
-    const resizeCursors = {
+    const marqueeCursors = {
+        move: "move",
         n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize",
         nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize",
     };
@@ -83,7 +84,9 @@
         state.zoomAnim = null;
         App.viewport.measureOrigin();
         const { x, y } = pointerPos(e);
-        const target = clamp((wheelZoom?.target ?? state.zoom) * Math.exp(-delta * DESKTOP_WHEEL_ZOOM_SPEED), 1, state.maxZoom);
+        // A touchpad pinch arrives as ctrl+wheel in small steps; a ctrl+mouse-wheel notch is 100 px or more.
+        const speed = e.ctrlKey && mode === 0 && Math.abs(delta) < 50 ? DESKTOP_PINCH_ZOOM_SPEED : DESKTOP_WHEEL_ZOOM_SPEED;
+        const target = clamp((wheelZoom?.target ?? state.zoom) * Math.exp(-delta * speed), 1, state.maxZoom);
         if (target === state.zoom) {
             wheelZoom = null;
             return;
@@ -92,7 +95,7 @@
             wheelZoom = null;
             App.viewport.zoomAbout(x, y, target);
         } else {
-            wheelZoom = { x, y, target, last: wheelZoom?.last ?? performance.now() };
+            wheelZoom = { x, y, target, last: wheelZoom?.last ?? null };
             App.frameLoop.requestFrame();
         }
     }
@@ -107,8 +110,10 @@
             return false;
         }
 
-        // Ease in log space so the visible zoom rate stays consistent at every scale.
-        const fraction = 1 - Math.exp(-Math.max(0, now - last) / DESKTOP_WHEEL_ZOOM_MS);
+        // Ease in log space so the visible zoom rate stays consistent at every scale. The first frame
+        // moves by one display frame's worth, so a zoom starts on the frame after the wheel event.
+        const elapsed = last === null ? 1000 / 60 : clamp(now - last, 0, 100);
+        const fraction = 1 - Math.exp(-elapsed / DESKTOP_WHEEL_ZOOM_MS);
         wheelZoom.last = now;
         App.viewport.zoomAbout(x, y, state.zoom * Math.exp(remaining * fraction));
         return true;
@@ -233,29 +238,26 @@
         return { x: e.clientX - state.layout.left, y: e.clientY - state.layout.top };
     }
 
-    function pointerPixel({ x, y }) {
-        const { width, height } = state.image;
-        return x >= 0 && x < width && y >= 0 && y < height
-            ? App.photo.pixelAt(Math.floor(x), Math.floor(y))
-            : [0, 0, 0, 0];
-    }
-
     function desktopCursor(point) {
         if (!point || !state.image || state.viewPointers.size) return "";
         const { drag, layout, mode } = state;
-        // Pointer capture keeps the pressed handle's cursor even away from the handle.
+        // Pointer capture keeps the drag cursor active even outside the canvas.
         if (drag) {
             if (drag.id !== mousePosition.pointerId) return "";
             if (drag.kind === "reticle") return "none";
-            if (resizeCursors[drag.action]) return resizeCursors[drag.action];
+            if (drag.kind === "lasso-move") return "move";
+            if (marqueeCursors[drag.action]) return marqueeCursors[drag.action];
         }
 
         const { x, y } = point;
         if (x < 0 || y < 0 || x >= layout.width || y >= layout.height) return "";
         // Controls above the photo retain their own cursor unless a selection has captured the pointer.
         if (!drag && document.elementFromPoint(mousePosition.clientX, mousePosition.clientY) !== container) return "";
-        const resize = !drag && mode === MODE_RECT && resizeCursors[App.marquee.marqueeHit(App.viewport.toImage(point), true)];
-        if (resize) return resize;
+        if (!drag && mode === MODE_RECT) {
+            const action = App.marquee.marqueeHit(App.viewport.toImage(point), true);
+            return marqueeCursors[action] || "plus";
+        }
+        if (!drag && mode === MODE_LASSO && App.lasso.pointInLasso(App.viewport.toImage(point))) return "move";
         if (mode === MODE_PIXEL && crosshair.classList.contains("visible")) {
             const { left, top, width, height } = crosshair.getBoundingClientRect();
             const dx = mousePosition.clientX - left - width / 2;
@@ -270,7 +272,7 @@
         const cursorKind = desktopCursor(point);
         const showPlus = cursorKind === "plus";
         selectionPointer.classList.toggle("visible", showPlus);
-        if (showPlus) App.reticle.drawPlus(selectionPointer, point, pointerPixel(App.viewport.toImage(point)));
+        if (showPlus) App.reticle.drawPlus(selectionPointer, point);
 
         const cursor = showPlus ? "none" : cursorKind;
         if (cursor === shownCursor) return;
@@ -284,6 +286,8 @@
         mousePosition = e.type === "pointerleave" || e.type === "pointercancel"
             ? null
             : { clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId };
+        // Zoom about wherever the mouse is now, so moving it while a wheel zoom settles steers the zoom.
+        if (wheelZoom && mousePosition) Object.assign(wheelZoom, pointerPos(e));
         // Sample the photo once per display frame even when mouse events arrive faster.
         App.frameLoop.invalidate("cursor");
     }

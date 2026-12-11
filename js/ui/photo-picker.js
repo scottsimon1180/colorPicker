@@ -3,8 +3,8 @@
  *
  * Getting a photo in: the Paste Photo and Select Photo buttons, the placeholder in the empty photo
  * box, the hidden file input (visually hidden but not display: none, and opened with
- * fileInput.click(), for iOS), keyboard paste (⌘V / Ctrl+V and desktop Ctrl+Z), and files opened
- * with the installed app through the browser's launch queue.
+ * fileInput.click(), for iOS), keyboard paste (⌘V / Ctrl+V and desktop Ctrl+Z), and files dropped
+ * anywhere in the window or opened through the installed app's launch queue.
  *
  * Pasting: the button reads the clipboard with navigator.clipboard.read(), which exists only in a
  * secure context (HTTPS, localhost) and must start inside the tap (iOS then shows its own Paste
@@ -16,10 +16,10 @@
  *
  * loadImage → object URL → Image → setImage (loadImageUrl: the link → Image → setImage).
  * The new photo's source is prepared before releasing the old one, so a failed load keeps the
- * current photo. loadToken drops stale loads and pastes.
+ * current photo. loadToken lets the latest photo request supersede earlier ones.
  *
- * Messages (no photo on the clipboard, a photo that can't be opened) show on the button that was
- * used, which takes the whole row for LOAD_ERROR_MS (data-message on the row; css/style.css).
+ * Messages (no photo on the clipboard, a photo that can't be opened) show above the desktop buttons
+ * or on the touch button that was used, which takes the whole row for LOAD_ERROR_MS.
  *
  * Exposes App.photoPicker: init.
  */
@@ -27,16 +27,18 @@
     "use strict";
 
     const { DESKTOP, LOAD_ERROR_MS, PLACEHOLDER_RELEASE_MS } = App.config;
-    const { placeholder, imageCanvas, fileInput, photoButtons, pasteBtn, pasteLabel, selectBtn, photoStatus } = App.dom;
+    const { container, placeholder, imageCanvas, fileInput, photoButtons,
+        pasteBtn, pasteLabel, selectBtn, selectLabel, photoStatus } = App.dom;
     const { state } = App;
 
     const NO_PHOTO_COPIED = "No photo on the clipboard";
     const CANT_OPEN = "Couldn't open that photo";
 
     let loadToken = 0;
-    let linkToken = -1;  // loadToken of the link being downloaded; Paste shows "Loading…" meanwhile
+    let linkToken = -1;  // loadToken of the link being downloaded
     let placeholderTimer = 0;
     let messageTimer = 0;
+    let fileDragDepth = 0;
 
     /* ===================== Button labels and messages ===================== */
 
@@ -45,18 +47,20 @@
         pasteBtn.classList.toggle("btn-paste-icon", !showText);
     }
 
-    function syncButtonLabels() {
+    function syncTouchButtonLabels() {
         const loading = linkToken === loadToken;
         setPasteLabel(loading ? "Loading…" : state.image ? "Paste New" : "Paste Photo", loading);
-        selectBtn.textContent = state.image ? "Select New" : "Select Photo";
+        selectLabel.textContent = state.image ? "Select New" : "Select Photo";
     }
 
     function showMessage(button, text) {
         clearTimeout(messageTimer);
-        syncButtonLabels();
-        if (button === pasteBtn) setPasteLabel(text, true);
-        else button.textContent = text;
-        photoButtons.dataset.message = button === pasteBtn ? "paste" : "select";
+        if (!DESKTOP) {
+            syncTouchButtonLabels();
+            if (button === pasteBtn) setPasteLabel(text, true);
+            else selectLabel.textContent = text;
+            photoButtons.dataset.message = button === pasteBtn ? "paste" : "select";
+        }
         photoStatus.textContent = text;
         messageTimer = setTimeout(clearMessage, LOAD_ERROR_MS);
     }
@@ -64,12 +68,14 @@
     function clearMessage() {
         clearTimeout(messageTimer);
         messageTimer = 0;
-        delete photoButtons.dataset.message;
         photoStatus.textContent = "";
-        syncButtonLabels();
+        if (!DESKTOP) {
+            delete photoButtons.dataset.message;
+            syncTouchButtonLabels();
+        }
     }
 
-    // Starts a paste or pick, superseding any load still running (and its "Loading…").
+    // Starts a photo request, superseding any load still running (and its "Loading…").
     function nextLoad() {
         loadToken++;
         if (linkToken !== -1 || messageTimer) {
@@ -83,6 +89,42 @@
 
     function openPicker() {
         fileInput.click();
+    }
+
+    /* ===================== File drop ===================== */
+
+    function clearFileDrag() {
+        fileDragDepth = 0;
+        container.classList.remove("is-file-drag");
+    }
+
+    function onFileDrag(e) {
+        const data = e.dataTransfer;
+        if (!data?.types.includes("Files")) return;
+        e.preventDefault();
+        data.dropEffect = "copy";
+        if (e.type === "dragenter") fileDragDepth++;
+        container.classList.add("is-file-drag");
+    }
+
+    function onDragLeave() {
+        // Entering another control fires dragenter before dragleave on the old control.
+        if (--fileDragDepth <= 0) clearFileDrag();
+    }
+
+    function onFileDrop(e) {
+        const data = e.dataTransfer;
+        if (!data?.types.includes("Files")) return;
+        e.preventDefault(); // keep the browser from navigating to the dropped file
+        clearFileDrag();
+        App.settingsSheet.closeSettings();
+
+        const token = nextLoad();
+        const files = Array.from(data.files);
+        const file = files.find(({ type }) => type.startsWith("image/")) ||
+            files.find(({ type }) => !type || type === "application/octet-stream");
+        if (file) loadImage(file, selectBtn, token);
+        else showMessage(selectBtn, "Drop an image file");
     }
 
     /* ===================== Paste ===================== */
@@ -247,7 +289,7 @@
 
     async function loadImageUrl(link, token) {
         linkToken = token;
-        clearMessage();  // shows "Loading…"
+        clearMessage();  // updates the touch Paste label to "Loading…"
         photoStatus.textContent = "Loading photo";
         let img;
         try {
@@ -326,7 +368,15 @@
         selectBtn.addEventListener("click", openPicker);
         pasteBtn.addEventListener("click", pasteFromClipboard);
         document.addEventListener("paste", onPaste);
+        document.addEventListener("dragenter", onFileDrag);
+        document.addEventListener("dragover", onFileDrag);
+        document.addEventListener("dragleave", onDragLeave);
+        document.addEventListener("drop", onFileDrop);
+        window.addEventListener("blur", clearFileDrag);
         if (DESKTOP) {
+            selectLabel.textContent = "Open Photo";
+            photoStatus.classList.remove("visually-hidden");
+            pasteBtn.before(selectBtn);
             pasteBtn.setAttribute("aria-keyshortcuts", "Control+Z");
             document.addEventListener("keydown", onPasteShortcut);
         }

@@ -11,7 +11,7 @@
     "use strict";
 
     const { DESKTOP, MODE_PIXEL } = App.config;
-    const { lockBtn, gridBtn, gridIcon, modeButtons } = App.dom;
+    const { settingsBtn, lockBtn, gridBtn, gridIcon, modeButtons } = App.dom;
     const { state } = App;
 
     function syncGrid() {
@@ -47,7 +47,11 @@
     function init() {
         modeButtons.forEach((btn, i) => btn.addEventListener("click", () => setMode(i)));
 
-        if (!DESKTOP) {
+        if (DESKTOP) {
+            const viewGroup = gridBtn.parentElement;
+            settingsBtn.before(gridBtn);
+            viewGroup.prepend(settingsBtn);
+        } else {
             lockBtn.addEventListener("click", () => {
                 App.gestures.cancelGestures();
                 App.viewport.clearResizeAnchor();

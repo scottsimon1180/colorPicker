@@ -37,7 +37,7 @@
                     window.matchMedia("(any-hover: hover) and (any-pointer: fine)").matches) {
                 root.dataset.input = "desktop";
             }
-            var nonDefault = { theme: ["light", "dark"] };
+            var nonDefault = { theme: ["light", "dark"], canvas: ["solid"] };
             var parts = ["toolbar", "photo", "values"];
             try {
                 var saved = JSON.parse(localStorage.getItem("iosColorPicker.settings")) || {};
@@ -113,7 +113,7 @@
 
     <div class="canvas-container">
         <button class="placeholder-content" id="placeholderContent" type="button" aria-label="Select photo">
-            <svg class="icon-svg" aria-hidden="true"><use href="#icon-photo"></use></svg>
+            <svg class="icon-svg" aria-hidden="true"><use href="#icon-photos"></use></svg>
             <span class="placeholder-text">Tap to select photo</span>
         </button>
 
@@ -128,6 +128,7 @@
             <div class="crosshair-ring"></div>
         </div>
         <div id="selection-pointer" class="crosshair-plus" aria-hidden="true"></div>
+        <div class="photo-drop-overlay" aria-hidden="true"><span>Drop to open photo</span></div>
     </div>
 
     <div id="result-card">
@@ -153,7 +154,10 @@
             <svg class="icon-svg" aria-hidden="true"><use href="#icon-paste"></use></svg>
             <span id="paste-label">Paste Photo</span>
         </button>
-        <button class="btn" id="btnText" type="button">Select Photo</button>
+        <button class="btn btn-select" id="btnText" type="button">
+            <svg class="icon-svg" aria-hidden="true"><use href="#icon-photo"></use></svg>
+            <span id="select-label">Select Photo</span>
+        </button>
         <input type="file" id="imageLoader" class="visually-hidden" accept="image/*" tabindex="-1" aria-hidden="true">
         <p id="photo-status" class="visually-hidden" aria-live="polite"></p>
     </div>
@@ -234,6 +238,42 @@
                         <p class="settings-note">Auto follows your device's light or dark setting.</p>
                     </section>
 
+                    <!-- Desktop only (css/desktop.css shows it): the photo box's backdrop -->
+                    <section class="settings-section canvas-settings-section">
+                        <h3 id="canvas-title" class="settings-section-title">Photo Background</h3>
+                        <div class="settings-group">
+                            <div class="preview-picker" role="radiogroup" aria-labelledby="canvas-title">
+                                <label class="preview-option">
+                                    <input type="radio" name="canvas" value="checkerboard" class="visually-hidden">
+                                    <span class="preview-thumb" aria-hidden="true">
+                                        <span class="thumb-screen thumb-current thumb-checker">
+                                            <span class="thumb-bar"><span class="thumb-dot"></span><span class="thumb-seg"></span><span class="thumb-dot thumb-lock"></span></span>
+                                            <span class="thumb-canvas"></span>
+                                            <span class="thumb-card"><span class="thumb-text"></span><span class="thumb-swatch"></span></span>
+                                            <span class="thumb-btn"></span>
+                                        </span>
+                                    </span>
+                                    <span class="preview-name">Checkerboard</span>
+                                    <span class="preview-check" aria-hidden="true"></span>
+                                </label>
+                                <label class="preview-option">
+                                    <input type="radio" name="canvas" value="solid" class="visually-hidden">
+                                    <span class="preview-thumb" aria-hidden="true">
+                                        <span class="thumb-screen thumb-current thumb-solid">
+                                            <span class="thumb-bar"><span class="thumb-dot"></span><span class="thumb-seg"></span><span class="thumb-dot thumb-lock"></span></span>
+                                            <span class="thumb-canvas"></span>
+                                            <span class="thumb-card"><span class="thumb-text"></span><span class="thumb-swatch"></span></span>
+                                            <span class="thumb-btn"></span>
+                                        </span>
+                                    </span>
+                                    <span class="preview-name">Solid</span>
+                                    <span class="preview-check" aria-hidden="true"></span>
+                                </label>
+                            </div>
+                        </div>
+                        <p class="settings-note">The checkerboard shows through the transparent parts of a photo.</p>
+                    </section>
+
                     <section class="settings-section layout-settings-section">
                         <div class="settings-group">
                             <button id="open-layout" class="settings-row" type="button">
@@ -296,7 +336,7 @@
                                     <span class="layout-grip" aria-hidden="true"></span>
                                 </li>
                                 <li class="layout-row" data-part="photo" tabindex="0">
-                                    <span class="layout-tile" aria-hidden="true"><svg class="icon-svg"><use href="#icon-photo"></use></svg></span>
+                                    <span class="layout-tile" aria-hidden="true"><svg class="icon-svg"><use href="#icon-photos"></use></svg></span>
                                     <span class="layout-label">Photo</span>
                                     <span class="layout-grip" aria-hidden="true"></span>
                                 </li>
